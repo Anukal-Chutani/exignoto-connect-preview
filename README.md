@@ -1,4 +1,12 @@
-# EX.IGNOTO Connect — Preview 1
+# EX.IGNOTO Connect
+
+## Current development — Preview 2.3
+
+The latest test candidate adds a functional left-side menu on the Home and QR screens, with profile editing, sharing, theme selection, privacy controls, device compatibility and help. It retains the four Preview 2.2 QA improvements. See the [development branch and changelog](https://github.com/Anukal-Chutani/exignoto-connect-preview/tree/preview-2.3-menu) and [phone test build #6](https://github.com/Anukal-Chutani/exignoto-connect-preview/actions/runs/49621859408). Test packages install separately and use disposable CI signing. Physical device testing of the new menu remains pending.
+
+## Public Preview 1
+
+The main branch retains the original public release source. [Download the public Preview 1 APK](https://github.com/Anukal-Chutani/exignoto-connect-preview/releases/tag/v0.3.1-preview).
 
 Native Android NFC readiness radar and read-only NFC URL sharing, offline QR and native link sharing. This first public preview (Android version 0.3.1-preview) uses a generic sample identity and https://example.org/ only. Editable profiles and user-generated QR are future features. No real identity information is bundled. No internet permission or external application libraries.
 
