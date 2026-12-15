@@ -144,9 +144,106 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams r=new LinearLayout.LayoutParams(0,-1,1);r.leftMargin=dp(5);row.addView(control(b,false,bc),r);
     }
     private void header(LinearLayout p,String title,String subtitle){
-        text(p,"EX.IGNOTO  /  CONNECT",11,ACCENT,true,Gravity.START,0).setLetterSpacing(.16f);
+        LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
+        p.addView(top,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button menu=control("☰",false,v->showMenu());
+        menu.setMinWidth(0);menu.setMinimumWidth(0);menu.setMinHeight(0);menu.setMinimumHeight(0);
+        menu.setPadding(0,0,0,0);menu.setTextSize(22);menu.setContentDescription("Open navigation menu");
+        top.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        TextView brand=label("EX.IGNOTO  /  CONNECT",11,ACCENT,true,Gravity.START);
+        brand.setLetterSpacing(.12f);
+        LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,-2,1);bp.leftMargin=dp(12);top.addView(brand,bp);
         text(p,title,30,INK,true,Gravity.START,12);
         text(p,subtitle,14,MUTED,false,Gravity.START,4);
+    }
+    private void showMenu(){
+        stopSharing();
+        final Dialog drawer=new Dialog(this);
+        drawer.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(SURFACE);
+        LinearLayout panel=column();panel.setPadding(dp(20),dp(24),dp(20),dp(24));
+        scroll.addView(panel,new ScrollView.LayoutParams(-1,-2));drawer.setContentView(scroll);
+        text(panel,"EX.IGNOTO / CONNECT",11,ACCENT,true,Gravity.START,0).setLetterSpacing(.12f);
+        text(panel,"Navigation",25,INK,true,Gravity.START,10);
+        text(panel,profile,15,INK,true,Gravity.START,16);
+        text(panel,url,12,MUTED,false,Gravity.START,3);
+        space(panel,18);
+        text(panel,"CONNECT",10,ACCENT,true,Gravity.START,0).setLetterSpacing(.12f);
+        menuItem(panel,drawer,"Home",()->showHome());
+        menuItem(panel,drawer,"Edit profile",()->editProfile());
+        menuItem(panel,drawer,"Show QR code",()->showQr());
+        menuItem(panel,drawer,"Copy link",()->copyLink());
+        menuItem(panel,drawer,"Share link",()->shareLink());
+        space(panel,16);
+        text(panel,"PREFERENCES",10,ACCENT,true,Gravity.START,0).setLetterSpacing(.12f);
+        menuItem(panel,drawer,"Appearance",()->showAppearance());
+        menuItem(panel,drawer,"Privacy & NFC confirmation",()->showPrivacy());
+        menuItem(panel,drawer,"Device compatibility",()->showDiagnostics());
+        menuItem(panel,drawer,"NFC settings",()->{
+            try{startActivity(new Intent(Settings.ACTION_NFC_SETTINGS));}
+            catch(RuntimeException e){startActivity(new Intent(Settings.ACTION_SETTINGS));}
+        });
+        space(panel,16);
+        text(panel,"SUPPORT",10,ACCENT,true,Gravity.START,0).setLetterSpacing(.12f);
+        menuItem(panel,drawer,"Help & about",()->showAbout());
+        button(panel,"Close menu",false,v->drawer.dismiss());
+        text(panel,"PREVIEW 2.3 / BUILD. SHIP. EVOLVE.",10,MUTED,true,Gravity.START,22);
+        drawer.show();
+        Window window=drawer.getWindow();
+        if(window!=null){
+            window.setBackgroundDrawable(new ColorDrawable(SURFACE));
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setDimAmount(.62f);
+            window.setGravity(Gravity.START|Gravity.TOP);
+            window.setLayout(Math.min(dp(320),Math.max(dp(200),getResources().getDisplayMetrics().widthPixels-dp(48))),-1);
+        }
+        drawer.setCanceledOnTouchOutside(true);
+    }
+    private void menuItem(LinearLayout p,Dialog drawer,String title,Runnable action){
+        Button item=button(p,title,false,v->{drawer.dismiss();action.run();});
+        item.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+        item.setPadding(dp(14),dp(8),dp(10),dp(8));
+    }
+    private void showAppearance(){
+        LinearLayout form=column();
+        dialogHeading(form,"PREFERENCES","Appearance","Choose a theme for Connect.");
+        Spinner choice=themePicker(form);Dialog d=makeDialog(form);
+        button(form,"Apply theme",true,v->{
+            int selected=choice.getSelectedItemPosition();
+            getPreferences(MODE_PRIVATE).edit().putInt("appearance",selected).apply();
+            applyTheme(selected);d.dismiss();if(qrPage)showQr();else showHome();
+        });
+        button(form,"Cancel",false,v->d.dismiss());showDialog(d);
+    }
+    private void showPrivacy(){
+        LinearLayout form=column();
+        dialogHeading(form,"PRIVACY","Sharing controls","Your link and preferences stay in local app storage.");
+        text(form,"NFC is manually activated, read-only and limited to 60 seconds. Leaving Connect stops the session. Always review the displayed website; URL syntax checks do not verify website safety.",14,INK,false,Gravity.START,14);
+        boolean remembered=url.equals(getPreferences(MODE_PRIVATE).getString(CONFIRMED_URL,""));
+        text(form,remembered?"Confirmation is currently remembered for this website.":"Confirmation is currently required.",13,ACCENT,true,Gravity.START,12);
+        Dialog d=makeDialog(form);
+        button(form,"Restore NFC confirmation",true,v->{
+            getPreferences(MODE_PRIVATE).edit().remove(CONFIRMED_URL).apply();d.dismiss();
+            Toast.makeText(this,"NFC confirmation restored",Toast.LENGTH_SHORT).show();
+        });
+        button(form,"Close",false,v->d.dismiss());showDialog(d);
+    }
+    private void showDiagnostics(){
+        LinearLayout form=column();
+        dialogHeading(form,"DEVICE","Compatibility","Hardware checks on this device.");
+        text(form,"Android API: "+android.os.Build.VERSION.SDK_INT,14,INK,false,Gravity.START,12);
+        text(form,"NFC adapter: "+(adapter!=null?"Detected":"Not available"),14,INK,false,Gravity.START,12);
+        text(form,"NFC setting: "+(adapter!=null&&adapter.isEnabled()?"On":"Off / unavailable"),14,INK,false,Gravity.START,12);
+        text(form,"Host card emulation: "+(emulation!=null?"Available":"Not available"),14,INK,false,Gravity.START,12);
+        text(form,"These checks do not prove another phone can read the shared link. Test with a compatible device.",12,MUTED,false,Gravity.START,14);
+        Dialog d=makeDialog(form);button(form,"Close",true,v->d.dismiss());showDialog(d);
+    }
+    private void showAbout(){
+        LinearLayout form=column();
+        dialogHeading(form,"EX.IGNOTO","Connect Preview 2.3","Engineering beyond the known.");
+        text(form,"Tap the profile card to edit your website. Use Activate NFC for a timed session, or Show QR for camera-based sharing. Check the destination before opening links.",14,INK,false,Gravity.START,14);
+        text(form,"Offline-first. No accounts or analytics. QR generation uses ZXing Core 3.5.3, Apache License 2.0. License and attribution are included in APK assets.",13,MUTED,false,Gravity.START,14);
+        Dialog d=makeDialog(form);button(form,"Close",true,v->d.dismiss());showDialog(d);
     }
     private void showHome(){
         qrPage=false;LinearLayout p=page();header(p,"Tap. Scan. Share.","Engineering beyond the known.");space(p,24);
@@ -173,7 +270,7 @@ public final class MainActivity extends Activity {
         pair(p,"Show QR",v->{stopSharing();showQr();},"Share link",v->shareLink());
         pair(p,"Copy link",v->copyLink(),"Open link",v->openPortfolio());
         button(p,"NFC settings",false,v->{stopSharing();try{startActivity(new Intent(Settings.ACTION_NFC_SETTINGS));}catch(RuntimeException e){startActivity(new Intent(Settings.ACTION_SETTINGS));}});
-        text(p,"BUILD. SHIP. EVOLVE.  /  PREVIEW 2.2",10,MUTED,true,Gravity.CENTER,24).setLetterSpacing(.10f);
+        text(p,"BUILD. SHIP. EVOLVE.  /  PREVIEW 2.3",10,MUTED,true,Gravity.CENTER,24).setLetterSpacing(.10f);
         updateState();
     }
     private Dialog makeDialog(LinearLayout form){
