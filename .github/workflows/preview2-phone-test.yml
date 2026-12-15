@@ -18,7 +18,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Set up Android command-line tools
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
       - name: Install Android SDK components
         shell: bash
         run: |
@@ -59,7 +61,8 @@ jobs:
           keytool -genkeypair -keystore "$work/test.jks" -storetype JKS -storepass android -keypass android -alias connecttest -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=EXIGNOTO Disposable CI Test'
           "$bt/apksigner" sign --ks "$work/test.jks" --ks-key-alias connecttest --ks-pass pass:android --key-pass pass:android --out "$work/out/EXIGNOTO-Connect-P2-Test.apk" "$work/aligned.apk"
           "$bt/apksigner" verify --verbose "$work/out/EXIGNOTO-Connect-P2-Test.apk"
-          "$bt/aapt" dump badging "$work/out/EXIGNOTO-Connect-P2-Test.apk" | head -n 1
+          "$bt/aapt" dump badging "$work/out/EXIGNOTO-Connect-P2-Test.apk" > "$work/badging.txt"
+          sed -n '1p' "$work/badging.txt"
           (cd "$work/out" && sha256sum EXIGNOTO-Connect-P2-Test.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
