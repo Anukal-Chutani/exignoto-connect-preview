@@ -1,10 +1,14 @@
-# EX.IGNOTO Connect — Preview 2.1 (development candidate)
+# EX.IGNOTO Connect — Preview 2.2 (development candidate)
 
 An offline Android link-sharing utility. Edit a display name and website, then share the same URL through read-only NFC Type 4 NDEF, a dynamically generated black-and-white QR code, Android Share or clipboard.
 
+## Preview 2.2 QA candidate
+
+Tappable profile card, remembered NFC confirmation for the exact saved URL, five persistent appearance themes, and pixel-aligned QR rendering. Side menu and expanded utilities are not included yet. The 60-second manually activated NFC session and URL validation remain in place.
+
 ## Preview 2.1 UI
 
-Branded dark dialogs, rounded input fields, a shorter NFC confirmation, live countdown and an updated QR card. Save the standard QR as PNG through the Android system file picker; no broad storage permission is required. Cloud builds use the separate `io.exignoto.connect.preview21` package and a disposable test signing key, not the public release key. The previous Preview 1 and 2 test installs can remain installed. Each disposable-key rebuild is not upgrade-compatible with the previous build of the same test package.
+Branded dark dialogs, rounded input fields, a shorter NFC confirmation, live countdown and an updated QR card. Save the standard QR as PNG through the Android system file picker; no broad storage permission is required. Cloud builds use the separate `io.exignoto.connect.preview22` package and a disposable test signing key, not the public release key. The previous Preview 1 and 2 test installs can remain installed. Each disposable-key rebuild is not upgrade-compatible with the previous build of the same test package.
 
 ## Safety and privacy
 
