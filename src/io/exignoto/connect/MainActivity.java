@@ -130,13 +130,21 @@ public final class MainActivity extends Activity {
     }
     private void showHome(){
         qrPage=false;LinearLayout p=page();header(p,"Tap. Scan. Share.","Engineering beyond the known.");space(p,24);
-        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(16),dp(16),dp(16),dp(16));card.setBackground(surface(SURFACE,BORDER,22));p.addView(card,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(16),dp(16),dp(16),dp(16));card.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33b8a0ff),surface(SURFACE,BORDER,22),null));
+        card.setFocusable(true);card.setOnClickListener(v->editProfile());
+        card.setContentDescription("Edit profile. "+profile+". Website: "+url);
+        p.addView(card,new LinearLayout.LayoutParams(-1,-2));
         ImageView mark=new ImageView(this);mark.setImageResource(getResources().getIdentifier("connect_icon","drawable",getPackageName()));mark.setScaleType(ImageView.ScaleType.FIT_CENTER);mark.setBackground(surface(BG,0,16));mark.setClipToOutline(true);card.addView(mark,new LinearLayout.LayoutParams(dp(60),dp(60)));
         LinearLayout identity=column();LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(0,-2,1);ip.leftMargin=dp(14);card.addView(identity,ip);
-        text(identity,"EX.IGNOTO",10,ACCENT,true,Gravity.START,0).setLetterSpacing(.12f);
+        LinearLayout cardHeading=new LinearLayout(this);
+        cardHeading.setGravity(Gravity.CENTER_VERTICAL);
+        identity.addView(cardHeading,new LinearLayout.LayoutParams(-1,-2));
+        TextView brand=label("EX.IGNOTO",10,ACCENT,true,Gravity.START);brand.setLetterSpacing(.12f);
+        cardHeading.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+        TextView edit=label("Edit",12,ACCENT,true,Gravity.END);
+        cardHeading.addView(edit,new LinearLayout.LayoutParams(-2,-2));
         text(identity,profile,21,INK,true,Gravity.START,4);
-        text(identity,url,13,MUTED,false,Gravity.START,3).setTextIsSelectable(true);
-        button(p,"Edit profile & website",false,v->editProfile());
+        text(identity,url,13,MUTED,false,Gravity.START,3);
         space(p,22);status=text(p,"NFC  /  STANDBY",11,ACCENT,true,Gravity.CENTER,0);status.setLetterSpacing(.12f);
         orbit=new OrbitView();p.addView(orbit,new LinearLayout.LayoutParams(-1,dp(166)));orbit.setOnClickListener(v->toggleSharing(v));orbit.setFocusable(true);orbit.setContentDescription("Enable NFC sharing");
         detail=text(p,"Activate to share the displayed website for 60 seconds.",13,MUTED,false,Gravity.CENTER,0);
