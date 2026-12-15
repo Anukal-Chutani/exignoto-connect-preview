@@ -1,4 +1,8 @@
-# EX.IGNOTO Connect — Preview 2.5 (development candidate)
+# EX.IGNOTO Connect — Preview 2.5.1 (development candidate)
+
+## Preview 2.5.1 — Elastic Refresh
+
+The Home content follows the downward gesture with increasing resistance. The indicator grows and fades in; a light haptic tick signals the refresh threshold. Releasing below the threshold cancels and returns the content to its resting position. Releasing past the threshold holds the content down during the opted-in favicon lookup, then animates it back. Physical gesture testing is pending.
 
 ## Preview 2.5 — Refresh & Icon Improvements
 
@@ -20,7 +24,7 @@ Tappable profile card, remembered NFC confirmation for the exact saved URL, five
 
 ## Preview 2.1 UI
 
-Branded dark dialogs, rounded input fields, a shorter NFC confirmation, live countdown and an updated QR card. Save the standard QR as PNG through the Android system file picker; no broad storage permission is required. Cloud builds use the separate `io.exignoto.connect.preview25` package and a disposable test signing key, not the public release key. The previous Preview 1 and 2 test installs can remain installed. Each disposable-key rebuild is not upgrade-compatible with the previous build of the same test package.
+Branded dark dialogs, rounded input fields, a shorter NFC confirmation, live countdown and an updated QR card. Save the standard QR as PNG through the Android system file picker; no broad storage permission is required. Cloud builds use the separate `io.exignoto.connect.preview251` package and a disposable test signing key, not the public release key. The previous Preview 1 and 2 test installs can remain installed. Each disposable-key rebuild is not upgrade-compatible with the previous build of the same test package.
 
 ## Safety and privacy
 
