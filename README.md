@@ -1,8 +1,10 @@
 # EX.IGNOTO Connect
 
-## Current development — Preview 2.3
+## Current development — Preview 2.4
 
-The latest test candidate adds a functional left-side menu on the Home and QR screens, with profile editing, sharing, theme selection, privacy controls, device compatibility and help. It retains the four Preview 2.2 QA improvements. See the [development branch and changelog](https://github.com/Anukal-Chutani/exignoto-connect-preview/tree/preview-2.3-menu) and [phone test build #6](https://github.com/Anukal-Chutani/exignoto-connect-preview/actions/runs/49621859408). Test packages install separately and use disposable CI signing. Physical device testing of the new menu remains pending.
+The latest test candidate adds optional direct website favicon lookup, a themed globe fallback, local icon caching and a per-website dismissible notice. Enable **Fetch website icon when saving** in Edit profile. This candidate adds Internet permission for optional HTTPS icon requests; NFC and QR sharing remain offline-capable. It retains Preview 2.3 side navigation and Preview 2.2 QA improvements.
+
+See the [development branch and changelog](https://github.com/Anukal-Chutani/exignoto-connect-preview/tree/preview-2.4-icons) and [phone test build #7](https://github.com/Anukal-Chutani/exignoto-connect-preview/actions/runs/49623295419). Test packages install separately and use disposable CI signing. Physical icon lookup and device testing remain pending.
 
 ## Public Preview 1
 
