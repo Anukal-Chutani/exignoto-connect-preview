@@ -1,8 +1,12 @@
-# EX.IGNOTO Connect — Preview 2.4 (development candidate)
+# EX.IGNOTO Connect — Preview 2.5 (development candidate)
+
+## Preview 2.5 — Refresh & Icon Improvements
+
+Pull down from the top of Home and release to retry the website icon lookup. Fetch website icon when saving must be enabled. The existing cached icon remains if the retry fails. Removed the white icon backing and enlarged the artwork within the existing frame. Direct icon lookup now accepts limited HTTPS redirects between a host and its www alias, reads a bounded prefix of large HTML pages, and decodes common uncompressed 24/32-bit ICO entries. No external favicon proxy. SVG and unrelated cross-domain icons remain unsupported. Test Google, X, the portfolio, offline behavior, and refresh gestures on a physical phone before publishing.
 
 ## Website icons
 
-The profile card shows a themed globe by default. Enable Fetch website icon when saving in Edit profile to opt into a direct HTTPS favicon lookup. Supported same-origin raster icons and PNG-in-ICO files can be cached locally; SVG, redirects, cross-origin resources and unsupported icon formats fall back to the globe. A failed lookup does not prove that a website lacks a favicon. The notice can be hidden per website and restored in Privacy. Switching website origin clears the icon and hidden notice. The app requests Internet permission for this optional lookup; no third-party favicon proxy, account or analytics. Sharing still works offline. A favicon is not proof of website identity or safety. Physical lookup and UI testing are pending.
+The profile card shows a themed globe by default. Enable Fetch website icon when saving in Edit profile to opt into a direct HTTPS favicon lookup. Supported raster and ICO icons from the website or its www alias can be cached locally; SVG, unrelated cross-origin resources and unsupported formats fall back to the globe. A failed lookup does not prove that a website lacks a favicon. The notice can be hidden per website and restored in Privacy. Switching website origin clears the icon and hidden notice. The app requests Internet permission for this optional lookup; no third-party favicon proxy, account or analytics. Sharing still works offline. A favicon is not proof of website identity or safety. Physical lookup and UI testing are pending.
 
 ## Side navigation
 
@@ -16,7 +20,7 @@ Tappable profile card, remembered NFC confirmation for the exact saved URL, five
 
 ## Preview 2.1 UI
 
-Branded dark dialogs, rounded input fields, a shorter NFC confirmation, live countdown and an updated QR card. Save the standard QR as PNG through the Android system file picker; no broad storage permission is required. Cloud builds use the separate `io.exignoto.connect.preview24` package and a disposable test signing key, not the public release key. The previous Preview 1 and 2 test installs can remain installed. Each disposable-key rebuild is not upgrade-compatible with the previous build of the same test package.
+Branded dark dialogs, rounded input fields, a shorter NFC confirmation, live countdown and an updated QR card. Save the standard QR as PNG through the Android system file picker; no broad storage permission is required. Cloud builds use the separate `io.exignoto.connect.preview25` package and a disposable test signing key, not the public release key. The previous Preview 1 and 2 test installs can remain installed. Each disposable-key rebuild is not upgrade-compatible with the previous build of the same test package.
 
 ## Safety and privacy
 
