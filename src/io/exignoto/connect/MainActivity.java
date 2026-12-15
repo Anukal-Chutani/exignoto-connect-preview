@@ -12,6 +12,9 @@ import android.os.Looper;
 import android.text.InputType;
 import android.widget.EditText;
 import android.widget.CheckBox;
+import android.widget.Spinner;
+import android.widget.ArrayAdapter;
+import android.view.ViewGroup;
 import com.google.zxing.common.BitMatrix;
 import android.animation.ValueAnimator;
 import android.content.ClipData;
@@ -47,8 +50,25 @@ import android.widget.Toast;
 
 /** Preview 2: local editable URL with explicit, time-limited sharing. */
 public final class MainActivity extends Activity {
-    private static final int BG=0xff0b0b10, SURFACE=0xff17171e, BORDER=0xff33313d,
-        INK=0xfff4f2f8, MUTED=0xffaaa7b5, ACCENT=0xffb8a0ff, ACTIVE=0xff89e4ef;
+    private static final String[] THEMES={"Nebula","Ocean","Emerald","Sunset","Daylight"};
+    // Background, surface, border, text, muted text, accent, active, primary button text.
+    private static final int[][] PALETTES={
+        {0xff0b0b10,0xff17171e,0xff33313d,0xfff4f2f8,0xffaaa7b5,0xffb8a0ff,0xff89e4ef,0xff0b0b10},
+        {0xff08131c,0xff112532,0xff304b60,0xfff0f8ff,0xffa9c0d1,0xff83caff,0xff70e5df,0xff08131c},
+        {0xff081610,0xff14271e,0xff345444,0xffeffaf2,0xffa6c3af,0xff86dfaa,0xffb5f1ca,0xff081610},
+        {0xff1a1014,0xff2b1d25,0xff62404b,0xfffff2ed,0xffd1b6bf,0xffffb39b,0xffffd291,0xff1a1014},
+        {0xfff4f5fa,0xffffffff,0xffc9c9d8,0xff242334,0xff5b5b70,0xff6545b5,0xff16716c,0xffffffff}
+    };
+    private int themeIndex=0;
+    private int BG,SURFACE,BORDER,INK,MUTED,ACCENT,ACTIVE,PRIMARY_INK;
+    private void applyTheme(int index){
+        themeIndex=index>=0&&index<THEMES.length?index:0;
+        int[] p=PALETTES[themeIndex];
+        BG=p[0];SURFACE=p[1];BORDER=p[2];INK=p[3];MUTED=p[4];ACCENT=p[5];ACTIVE=p[6];PRIMARY_INK=p[7];
+        getWindow().getDecorView().setSystemUiVisibility(themeIndex==4
+            ?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0);
+        getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
+    }
     private NfcAdapter adapter;
     private CardEmulation emulation;
     private boolean preferred, qrPage;
@@ -83,8 +103,7 @@ public final class MainActivity extends Activity {
         if(adapter!=null&&getPackageManager().hasSystemFeature(PackageManager.FEATURE_NFC_HOST_CARD_EMULATION)){
             try{emulation=CardEmulation.getInstance(adapter);}catch(RuntimeException ignored){}
         }
-        getWindow().getDecorView().setSystemUiVisibility(0);
-        getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
+        applyTheme(getPreferences(MODE_PRIVATE).getInt("appearance",0));
         if(state!=null)pendingQrUrl=state.getString("pendingQrUrl");
         if(state!=null&&state.getBoolean("qr"))showQr();else showHome();
     }
@@ -114,7 +133,7 @@ public final class MainActivity extends Activity {
     }
     private void space(LinearLayout p,int amount){p.addView(new View(this),new LinearLayout.LayoutParams(1,dp(amount)));}
     private Button control(String value,boolean primary,View.OnClickListener click){
-        Button b=new Button(this);b.setText(value);b.setAllCaps(false);b.setTextSize(14);b.setTextColor(primary?BG:INK);
+        Button b=new Button(this);b.setText(value);b.setAllCaps(false);b.setTextSize(14);b.setTextColor(primary?PRIMARY_INK:INK);
         b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));b.setMinHeight(dp(52));b.setMinimumHeight(dp(52));b.setPadding(dp(12),dp(10),dp(12),dp(10));
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33808080),surface(primary?ACCENT:SURFACE,primary?0:BORDER,15),null));b.setOnClickListener(click);return b;
     }
@@ -154,7 +173,7 @@ public final class MainActivity extends Activity {
         pair(p,"Show QR",v->{stopSharing();showQr();},"Share link",v->shareLink());
         pair(p,"Copy link",v->copyLink(),"Open link",v->openPortfolio());
         button(p,"NFC settings",false,v->{stopSharing();try{startActivity(new Intent(Settings.ACTION_NFC_SETTINGS));}catch(RuntimeException e){startActivity(new Intent(Settings.ACTION_SETTINGS));}});
-        text(p,"BUILD. SHIP. EVOLVE.  /  PREVIEW 2.1",10,MUTED,true,Gravity.CENTER,24).setLetterSpacing(.10f);
+        text(p,"BUILD. SHIP. EVOLVE.  /  PREVIEW 2.2",10,MUTED,true,Gravity.CENTER,24).setLetterSpacing(.10f);
         updateState();
     }
     private Dialog makeDialog(LinearLayout form){
@@ -209,6 +228,7 @@ public final class MainActivity extends Activity {
         EditText name=field(form,"DISPLAY NAME",profile,false);
         EditText link=field(form,"WEBSITE / HTTPS",url,true);
         text(form,"Share only links you are authorized to share. No impersonation or deceptive links. URL format is checked; website safety is not verified.",12,MUTED,false,Gravity.START,16);
+        Spinner appearance=themePicker(form);
         CheckBox confirm=preferenceCheck(form,"Always confirm NFC sharing",
             !url.equals(getPreferences(MODE_PRIVATE).getString(CONFIRMED_URL,"")));
         Dialog dialog=makeDialog(form);
@@ -223,7 +243,9 @@ public final class MainActivity extends Activity {
                     throw new IllegalArgumentException("Display name contains unsupported control characters.");
                 url=valid;profile=display;saveProfile();
                 if(confirm.isChecked())getPreferences(MODE_PRIVATE).edit().remove(CONFIRMED_URL).apply();
-                dialog.dismiss();showHome();
+                int chosen=appearance.getSelectedItemPosition();
+                getPreferences(MODE_PRIVATE).edit().putInt("appearance",chosen).apply();
+                applyTheme(chosen);dialog.dismiss();showHome();
             }catch(IllegalArgumentException e){link.setError(e.getMessage());link.requestFocus();}
         });
         pair(form,"Cancel",v->dialog.dismiss(),"Reset demo",v->{
@@ -231,6 +253,32 @@ public final class MainActivity extends Activity {
             getPreferences(MODE_PRIVATE).edit().remove(CONFIRMED_URL).apply();dialog.dismiss();showHome();
         });
         form.requestFocus();showDialog(dialog);
+    }
+    private Spinner themePicker(LinearLayout form){
+        text(form,"APPEARANCE",12,MUTED,true,Gravity.START,18);
+        Spinner picker=new Spinner(this,Spinner.MODE_DROPDOWN);
+        ArrayAdapter<String> options=new ArrayAdapter<String>(this,android.R.layout.simple_spinner_item,THEMES){
+            @Override public View getView(int position,View recycled,ViewGroup parent){
+                TextView t=label(THEMES[position]+"  ▾",15,INK,true,Gravity.CENTER_VERTICAL);
+                t.setPadding(dp(14),dp(12),dp(14),dp(12));return t;
+            }
+            @Override public View getDropDownView(int position,View recycled,ViewGroup parent){
+                LinearLayout row=new LinearLayout(MainActivity.this);row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(14),dp(12),dp(14),dp(12));row.setBackgroundColor(SURFACE);
+                View swatch=new View(MainActivity.this);
+                swatch.setBackground(surface(PALETTES[position][5],BORDER,12));
+                row.addView(swatch,new LinearLayout.LayoutParams(dp(24),dp(24)));
+                TextView t=label(THEMES[position],15,INK,false,Gravity.CENTER_VERTICAL);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.leftMargin=dp(12);row.addView(t,lp);
+                return row;
+            }
+        };
+        picker.setAdapter(options);picker.setSelection(themeIndex);
+        picker.setBackground(surface(BG,BORDER,12));
+        picker.setPopupBackgroundDrawable(surface(SURFACE,BORDER,12));
+        picker.setContentDescription("Choose app theme");
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(52));lp.topMargin=dp(6);
+        form.addView(picker,lp);return picker;
     }
     private static final String CONFIRMED_URL="nfc_skip_confirmation_url";
     private void saveProfile(){
@@ -253,27 +301,37 @@ public final class MainActivity extends Activity {
         stopSharing();qrPage=true;status=null;detail=null;toggle=null;orbit=null;
         LinearLayout p=page();header(p,"Scan to connect","Scan with a camera. Check the destination before opening.");space(p,20);
         LinearLayout card=column();card.setGravity(Gravity.CENTER_HORIZONTAL);card.setPadding(dp(18),dp(18),dp(18),dp(18));card.setBackground(surface(SURFACE,BORDER,24));p.addView(card,new LinearLayout.LayoutParams(-1,-2));
-        text(card,"EX.IGNOTO  /  CONNECT",10,ACCENT,true,Gravity.CENTER,0).setLetterSpacing(.14f);
-        text(card,profile,21,INK,true,Gravity.CENTER,8);
-        space(card,14);
-        ImageView code=new ImageView(this){
-            @Override protected void onMeasure(int w,int h){int side=Math.min(MeasureSpec.getSize(w),dp(272));setMeasuredDimension(side,side);}
-        };
+        text(card,profile,21,INK,true,Gravity.CENTER,0);
+        text(card,"SCAN QR CODE",10,ACCENT,true,Gravity.CENTER,7).setLetterSpacing(.14f);
+        space(card,16);
         boolean qrReady=false;
         try {
-            Bitmap bmp=qrBitmap(url,12);
-            BitmapDrawable drawable=new BitmapDrawable(getResources(),bmp);
-            drawable.setFilterBitmap(false);
-            code.setImageDrawable(drawable);code.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            final BitMatrix matrix=LinkQr.encode(url);
+            View code=new View(this){
+                private final Paint square=new Paint();
+                @Override protected void onMeasure(int w,int h){
+                    int side=Math.min(MeasureSpec.getSize(w),dp(278));
+                    setMeasuredDimension(side,side);
+                }
+                @Override protected void onDraw(Canvas canvas){
+                    super.onDraw(canvas);
+                    canvas.drawColor(Color.WHITE);
+                    int scale=Math.min(getWidth(),getHeight())/matrix.getWidth();
+                    if(scale<1)return;
+                    int x0=(getWidth()-scale*matrix.getWidth())/2;
+                    int y0=(getHeight()-scale*matrix.getHeight())/2;
+                    square.setColor(Color.BLACK);square.setAntiAlias(false);
+                    for(int y=0;y<matrix.getHeight();y++)for(int x=0;x<matrix.getWidth();x++)
+                        if(matrix.get(x,y))canvas.drawRect(x0+x*scale,y0+y*scale,
+                            x0+(x+1)*scale,y0+(y+1)*scale,square);
+                }
+            };
             code.setContentDescription("QR code for "+url);
-            LinearLayout frame=column();
-            frame.setGravity(Gravity.CENTER);
-            frame.setPadding(dp(10),dp(10),dp(10),dp(10));
-            frame.setBackground(surface(Color.WHITE,0,16));
-            frame.addView(code,new LinearLayout.LayoutParams(-1,-2));
-            LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-1,-2);
-            fp.gravity=Gravity.CENTER;
-            card.addView(frame,fp);
+            code.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            // The encoder already supplies a four-module quiet zone. Avoid a second large white frame.
+            code.setBackground(surface(Color.WHITE,0,12));code.setClipToOutline(true);
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);
+            cp.gravity=Gravity.CENTER;card.addView(code,cp);
             qrReady=true;
         }catch(Exception e){text(card,"QR generation failed. Copy or share the link instead.",14,MUTED,false,Gravity.CENTER,8);}
         text(card,"DESTINATION",10,ACCENT,true,Gravity.CENTER,16).setLetterSpacing(.12f);
@@ -398,9 +456,9 @@ public final class MainActivity extends Activity {
             float r=Math.min(x,y)*.83f;
             if(r<=0)return;
             bounds.set(x-r,y-r,x+r,y+r);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(blend(0xff111116,0xff141d22,energy));
+            paint.setStyle(Paint.Style.FILL);paint.setColor(blend(BG,blend(SURFACE,ACTIVE,.12f),energy));
             c.drawCircle(x,y,r,paint);
-            stroke(blend(0xff34313b,0xff365961,energy),dp(1));
+            stroke(blend(BORDER,blend(BORDER,ACTIVE,.55f),energy),dp(1));
             for(int i=1;i<=4;i++)c.drawCircle(x,y,r*i/4f,paint);
             c.drawLine(x-r,y,x+r,y,paint);c.drawLine(x,y-r,x,y+r,paint);
             if(energy>0f){
@@ -422,8 +480,8 @@ public final class MainActivity extends Activity {
                     }
                 }
             }
-            stroke(blend(0xff51495f,ACTIVE,energy),dp(1.5f));c.drawCircle(x,y,r,paint);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(blend(0xff625b70,ACTIVE,energy));c.drawCircle(x,y,dp(2.5f),paint);
+            stroke(blend(MUTED,ACTIVE,energy),dp(1.5f));c.drawCircle(x,y,r,paint);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(blend(MUTED,ACTIVE,energy));c.drawCircle(x,y,dp(2.5f),paint);
             // No idle animation and no redraw loop when the activity is hidden.
             if(motion&&(running||energy>0f)&&isShown()&&hasWindowFocus())postInvalidateOnAnimation();
         }
