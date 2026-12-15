@@ -91,10 +91,23 @@ public final class MainActivity extends Activity {
     private SiteMark siteMark;
     private Bitmap websiteIcon;
     private android.widget.ProgressBar refreshIndicator;
-    private boolean iconRefreshing;
+    private View refreshContent;
+    private boolean iconRefreshing,refreshHeld;
+    private void settleContent(float target){
+        if(refreshContent==null)return;
+        refreshContent.animate().cancel();
+        refreshContent.animate().translationY(target).setDuration(260)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
+    }
     private void setIconRefreshing(boolean busy){
         iconRefreshing=busy;
-        if(refreshIndicator!=null){refreshIndicator.setIndeterminate(true);refreshIndicator.setVisibility(busy&&!qrPage?View.VISIBLE:View.GONE);}
+        if(!busy){refreshHeld=false;settleContent(0);}
+        if(refreshIndicator!=null){
+            refreshIndicator.animate().cancel();refreshIndicator.setAlpha(1f);
+            refreshIndicator.setScaleX(1f);refreshIndicator.setScaleY(1f);refreshIndicator.setTranslationY(0);
+            refreshIndicator.setIndeterminate(true);
+            refreshIndicator.setVisibility(busy&&!qrPage?View.VISIBLE:View.GONE);
+        }
     }
     private void pullRefresh(){
         if(qrPage||iconRefreshing)return;
@@ -102,37 +115,62 @@ public final class MainActivity extends Activity {
             Toast.makeText(this,"Enable website icon fetching in Edit profile to refresh.",Toast.LENGTH_SHORT).show();return;
         }
         refreshWebsiteIcon();
+        if(iconRefreshing){refreshHeld=true;settleContent(dp(58));}
     }
     private final class RefreshScroll extends ScrollView {
         private float startX,startY;
-        private boolean eligible,pulling;
+        private boolean eligible,pulling,consumeUntilUp,armed;
         RefreshScroll(){super(MainActivity.this);}
+        private void showDrag(float distance){
+            // Apply increasing resistance without translating the touch coordinate space.
+            float positive=Math.max(0,distance);
+            float offset=dp(144)*(1f-(float)Math.exp(-positive/dp(165)));
+            View content=getChildAt(0);
+            if(content!=null){content.animate().cancel();content.setTranslationY(offset);}
+            if(refreshIndicator!=null){
+                float progress=Math.min(1f,positive/dp(84));
+                refreshIndicator.animate().cancel();
+                refreshIndicator.setIndeterminate(true);
+                refreshIndicator.setAlpha(progress);
+                refreshIndicator.setScaleX(.65f+.35f*progress);
+                refreshIndicator.setScaleY(.65f+.35f*progress);
+                refreshIndicator.setTranslationY(Math.max(-dp(24),offset*.52f-dp(22)));
+                refreshIndicator.setVisibility(progress>0?View.VISIBLE:View.GONE);
+            }
+            boolean ready=positive>=dp(84);
+            if(ready&&!armed)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            armed=ready;
+        }
+        private void endDrag(boolean trigger){
+            pulling=false;eligible=false;armed=false;
+            if(trigger)pullRefresh();
+            if(!iconRefreshing){settleContent(0);
+                if(refreshIndicator!=null){refreshIndicator.setVisibility(View.GONE);refreshIndicator.setAlpha(1f);}
+            }
+        }
         @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
             int action=e.getActionMasked();
             if(action==android.view.MotionEvent.ACTION_DOWN){
-                startX=e.getX();startY=e.getY();pulling=false;
+                startX=e.getX();startY=e.getY();pulling=false;consumeUntilUp=false;armed=false;
                 eligible=!qrPage&&!iconRefreshing&&!canScrollVertically(-1);
-            } else if(action==android.view.MotionEvent.ACTION_POINTER_DOWN){
-                eligible=false;if(pulling){pulling=false;if(!iconRefreshing&&refreshIndicator!=null)refreshIndicator.setVisibility(View.GONE);return true;}
-            } else if(action==android.view.MotionEvent.ACTION_MOVE&&eligible){
+            }else if(consumeUntilUp){
+                if(action==android.view.MotionEvent.ACTION_UP||action==android.view.MotionEvent.ACTION_CANCEL)consumeUntilUp=false;
+                return true;
+            }else if(action==android.view.MotionEvent.ACTION_POINTER_DOWN){
+                eligible=false;if(pulling){endDrag(false);consumeUntilUp=true;return true;}
+            }else if(action==android.view.MotionEvent.ACTION_MOVE&&eligible){
                 float dy=e.getY()-startY,dx=Math.abs(e.getX()-startX);
                 int slop=android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop();
                 if(!pulling&&(dy < -slop||dx>Math.max(slop,dy)))eligible=false;
                 if(eligible&&!pulling&&dy>slop&&dy>dx&&!canScrollVertically(-1)){
                     android.view.MotionEvent cancel=android.view.MotionEvent.obtain(e);
-                    cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();pulling=true;
+                    cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();
+                    pulling=true;
                 }
-                if(pulling){
-                    if(refreshIndicator!=null){refreshIndicator.setIndeterminate(false);refreshIndicator.setProgress(Math.min(100,Math.max(0,Math.round(100*dy/dp(84)))));refreshIndicator.setVisibility(View.VISIBLE);}
-                    return true;
-                }
-            } else if(action==android.view.MotionEvent.ACTION_UP||action==android.view.MotionEvent.ACTION_CANCEL){
-                boolean wasPulling=pulling;pulling=false;eligible=false;
-                if(wasPulling){
-                    if(refreshIndicator!=null&&!iconRefreshing)refreshIndicator.setVisibility(View.GONE);
-                    if(action==android.view.MotionEvent.ACTION_UP&&e.getY()-startY>=dp(84))pullRefresh();
-                    return true;
-                }
+                if(pulling){showDrag(dy);return true;}
+            }else if(action==android.view.MotionEvent.ACTION_UP||action==android.view.MotionEvent.ACTION_CANCEL){
+                boolean wasPulling=pulling;eligible=false;
+                if(wasPulling){endDrag(action==android.view.MotionEvent.ACTION_UP&&e.getY()-startY>=dp(84));return true;}
             }
             return super.dispatchTouchEvent(e);
         }
@@ -280,14 +318,16 @@ public final class MainActivity extends Activity {
             v.setPadding(i.left,i.top,i.right,i.bottom);return insets;
         });
         android.widget.FrameLayout frame=new android.widget.FrameLayout(this);frame.addView(scroll,new android.widget.FrameLayout.LayoutParams(-1,-1));
-        refreshIndicator=null;
+        refreshIndicator=null;refreshContent=null;
         if(!qrPage){
+            refreshContent=outer;
             refreshIndicator=new android.widget.ProgressBar(this);refreshIndicator.setMax(100);
             refreshIndicator.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));refreshIndicator.setProgressTintList(ColorStateList.valueOf(ACCENT));
             refreshIndicator.setBackground(surface(SURFACE,BORDER,22));refreshIndicator.setPadding(dp(7),dp(7),dp(7),dp(7));
             refreshIndicator.setContentDescription("Refreshing website icon");
             android.widget.FrameLayout.LayoutParams rp=new android.widget.FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.CENTER_HORIZONTAL);rp.topMargin=dp(12);
             frame.addView(refreshIndicator,rp);setIconRefreshing(iconRefreshing);
+            if(iconRefreshing&&refreshHeld)outer.setTranslationY(dp(58));
             frame.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets i=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());rp.topMargin=i.top+dp(12);if(refreshIndicator!=null)refreshIndicator.setLayoutParams(rp);return insets;});
         }
         setContentView(frame);frame.requestApplyInsets();scroll.requestApplyInsets();return root;
@@ -356,7 +396,7 @@ public final class MainActivity extends Activity {
         text(panel,"SUPPORT",10,ACCENT,true,Gravity.START,0).setLetterSpacing(.12f);
         menuItem(panel,drawer,"Help & about",()->showAbout());
         button(panel,"Close menu",false,v->drawer.dismiss());
-        text(panel,"PREVIEW 2.5 / BUILD. SHIP. EVOLVE.",10,MUTED,true,Gravity.START,22);
+        text(panel,"PREVIEW 2.5.1 / BUILD. SHIP. EVOLVE.",10,MUTED,true,Gravity.START,22);
         drawer.show();
         Window window=drawer.getWindow();
         if(window!=null){
@@ -417,7 +457,7 @@ public final class MainActivity extends Activity {
     }
     private void showAbout(){
         LinearLayout form=column();
-        dialogHeading(form,"EX.IGNOTO","Connect Preview 2.5","Engineering beyond the known.");
+        dialogHeading(form,"EX.IGNOTO","Connect Preview 2.5.1","Engineering beyond the known.");
         text(form,"Tap the profile card to edit your website. Use Activate NFC for a timed session, or Show QR for camera-based sharing. Check the destination before opening links.",14,INK,false,Gravity.START,14);
         text(form,"Offline sharing. Optional direct website icon lookup; no accounts or analytics. QR generation uses ZXing Core 3.5.3, Apache License 2.0. License and attribution are included in APK assets.",13,MUTED,false,Gravity.START,14);
         Dialog d=makeDialog(form);button(form,"Close",true,v->d.dismiss());showDialog(d);
@@ -447,7 +487,7 @@ public final class MainActivity extends Activity {
         pair(p,"Show QR",v->{stopSharing();showQr();},"Share link",v->shareLink());
         pair(p,"Copy link",v->copyLink(),"Open link",v->openPortfolio());
         button(p,"NFC settings",false,v->{stopSharing();try{startActivity(new Intent(Settings.ACTION_NFC_SETTINGS));}catch(RuntimeException e){startActivity(new Intent(Settings.ACTION_SETTINGS));}});
-        text(p,"BUILD. SHIP. EVOLVE.  /  PREVIEW 2.5",10,MUTED,true,Gravity.CENTER,24).setLetterSpacing(.10f);
+        text(p,"BUILD. SHIP. EVOLVE.  /  PREVIEW 2.5.1",10,MUTED,true,Gravity.CENTER,24).setLetterSpacing(.10f);
         updateState();
     }
     private Dialog makeDialog(LinearLayout form){
