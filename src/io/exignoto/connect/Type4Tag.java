@@ -5,7 +5,7 @@ import java.util.Arrays;
 
 /** Read-only NFC Forum Type 4 URL tag, short APDUs only. */
 final class Type4Tag {
-    static final String URL = "https://example.org/";
+    static final String URL = LinkPolicy.DEFAULT_URL;
     private static final byte[] AID = hex("D2760000850101");
     private static final byte[] CC = hex("000F2000FF00FF0406E104010000FF");
     private static final byte[] OK = hex("9000");
@@ -13,8 +13,9 @@ final class Type4Tag {
     private boolean selected;
     private byte[] file;
 
-    Type4Tag() {
-        byte[] uri = URL.substring("https://".length()).getBytes(StandardCharsets.UTF_8);
+    Type4Tag() { this(URL); }
+    Type4Tag(String url) {
+        byte[] uri = LinkPolicy.validate(url).substring("https://".length()).getBytes(StandardCharsets.UTF_8);
         int payload = uri.length + 1;
         int length = payload + 4;
         if (length + 2 > ndef.length) throw new IllegalArgumentException("URL too long");
