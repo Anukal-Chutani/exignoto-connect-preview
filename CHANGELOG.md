@@ -1,3 +1,11 @@
+# Preview 2 — development candidate
+
+- Editable local display name and HTTPS website.
+- Dynamic QR with a standard quiet zone; same URL for NFC, share and copy.
+- Read-only, explicitly activated NFC sessions with a 60-second limit.
+- Conservative URL syntax checks and full destination visibility; no safety certification.
+- Added protocol and QR round-trip tests; physical-device testing pending.
+
 # Changelog
 
 ## Preview 1 — 0.3.1-preview
