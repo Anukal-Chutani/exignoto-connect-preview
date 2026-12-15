@@ -1,3 +1,11 @@
+# Preview 2.2 — QA candidate
+
+- Tap the profile card to edit.
+- Remember NFC confirmation for the exact URL; reset when URL changes.
+- Five persistent app themes.
+- Compact pixel-aligned QR rendering.
+- Side navigation and additional utilities are planned, not included.
+
 # Preview 2.1 — UI development candidate
 
 - EX.IGNOTO-styled profile and NFC confirmation dialogs.
