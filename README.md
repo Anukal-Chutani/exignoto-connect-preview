@@ -1,23 +1,27 @@
-# EX.IGNOTO Connect — Preview 1
+# EX.IGNOTO Connect — Preview 2 (development candidate)
 
-Native Android NFC readiness radar and read-only NFC URL sharing, offline QR and native link sharing. This first public preview (Android version 0.3.1-preview) uses a generic sample identity and https://example.org/ only. Editable profiles and user-generated QR are future features. No real identity information is bundled. No internet permission or external application libraries.
+An offline Android link-sharing utility. Edit a display name and website, then share the same URL through read-only NFC Type 4 NDEF, a dynamically generated black-and-white QR code, Android Share or clipboard.
 
-## Release status
+## Safety and privacy
 
-The preview APK was built, signed and installed on a physical Android device. Its generic identity card and active radar were confirmed visually. End-to-end NFC and QR interoperability testing remains pending. This repository begins with a clean source snapshot, not the earlier development history.
+- Only HTTPS domain URLs with optional paths; maximum 240 ASCII characters. No IP literals, local-looking domains, credentials, ports, query strings, fragments or punycode labels.
+- No URL reputation verification, DNS lookup or ownership verification. A valid HTTPS URL can still be malicious. Do not use the app to impersonate, deceive or distribute harmful content; recipients should check destinations.
+- The complete destination is visible on the card and QR page. NFC requires explicit confirmation and expires after 60 seconds or when the app leaves the foreground.
+- Profiles remain in private local preferences. No accounts, analytics, Internet permission, payment emulation, writable NFC records or app-managed redirects.
+- QR creation uses ZXing Core 3.5.3 (Apache-2.0). This dependency is downloaded from Maven Central by the build script; upstream attribution and license are included in APK assets. No dependency is fetched at app runtime.
 
-## Build
+## Build and test
 
-Windows PowerShell, JDK 17, Android SDK API 36, Build Tools 36.0.0. Adjust SDK/JDK paths in build.ps1 for your environment.
+Windows PowerShell, JDK 17, Android API 36 and Build Tools 36.0.0. Adjust SDK/JDK paths in build.ps1 as necessary. Build downloads the pinned QR library and license on first use and runs TagTest and LinkTest before signing.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -PreviewRelease
+powershell -NoProfile -File .\build.ps1
 ```
 
-The preview signing key is generated outside this project in LocalAppData under EXIGNOTO-Signing. Choose a strong unique password at the keytool prompts, keep the key and password private and backed up, and never upload them. Distribute only the resulting verified APK after testing. Preview signing is different from the local development key; Android will not install it over a differently signed existing copy. Use a separate test device or remove the old prototype only if you accept the loss of its local data.
+The debug APK uses a different signing identity than the public Preview 1 APK. Use a separate test device if possible; don't uninstall an existing app without accepting local data loss. For a release-signed test build use the existing preview signing key with the -PreviewRelease flag. Never upload the key or its password.
 
-## Test
+## Release gate
 
-Verify standby/active radar, NFC read with a compatible receiving phone, QR decoding, share/copy and background deactivation. Broader device interoperability is unverified. This is a demo, not a universal identity app or app-store release.
+This branch is an unverified development candidate, not a published release. Before publishing: compile and pass the included tests, install on Android, confirm save/reset persistence, scan QR on another device and verify NFC returns exactly the displayed URL, check background deactivation and the 60-second limit, confirm invalid URL rejection and test device compatibility. Review library distribution notices and final APK size.
 
-EX.IGNOTO — Engineering beyond the known.
+EX.IGNOTO — Engineering beyond the known. Build. Ship. Evolve.
