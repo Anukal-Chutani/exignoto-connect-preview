@@ -1,6 +1,14 @@
 package io.exignoto.connect;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.graphics.Bitmap;
+import android.graphics.drawable.BitmapDrawable;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.widget.EditText;
+import com.google.zxing.common.BitMatrix;
 import android.animation.ValueAnimator;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -33,13 +41,17 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/** V3.1: minimal native UI with a state-driven radar; the Type 4 tag and HCE service are unchanged. */
+/** Preview 2: local editable URL with explicit, time-limited sharing. */
 public final class MainActivity extends Activity {
     private static final int BG=0xff0b0b10, SURFACE=0xff17171e, BORDER=0xff33313d,
         INK=0xfff4f2f8, MUTED=0xffaaa7b5, ACCENT=0xffb8a0ff, ACTIVE=0xff89e4ef;
     private NfcAdapter adapter;
     private CardEmulation emulation;
-    private boolean preferred, qrPage, standardQr;
+    private boolean preferred, qrPage;
+    private String url=LinkPolicy.DEFAULT_URL;
+    private String profile="My link";
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private final Runnable expire=()->stopSharing();
     private TextView status, detail;
     private Button toggle;
     private OrbitView orbit;
@@ -50,15 +62,19 @@ public final class MainActivity extends Activity {
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        try {
+            url=LinkPolicy.validate(getPreferences(MODE_PRIVATE).getString("url",LinkPolicy.DEFAULT_URL));
+            profile=getPreferences(MODE_PRIVATE).getString("profile","My link");
+        } catch(IllegalArgumentException ignored){url=LinkPolicy.DEFAULT_URL;profile="My link";}
         adapter=NfcAdapter.getDefaultAdapter(this);
         if(adapter!=null&&getPackageManager().hasSystemFeature(PackageManager.FEATURE_NFC_HOST_CARD_EMULATION)){
             try{emulation=CardEmulation.getInstance(adapter);}catch(RuntimeException ignored){}
         }
         getWindow().getDecorView().setSystemUiVisibility(0);
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
-        if(state!=null&&state.getBoolean("qr")){standardQr=state.getBoolean("standard");showQr();}else showHome();
+        if(state!=null&&state.getBoolean("qr"))showQr();else showHome();
     }
-    @Override protected void onSaveInstanceState(Bundle out){out.putBoolean("qr",qrPage);out.putBoolean("standard",standardQr);super.onSaveInstanceState(out);}
+    @Override protected void onSaveInstanceState(Bundle out){out.putBoolean("qr",qrPage);super.onSaveInstanceState(out);}
     private LinearLayout column(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);return v;}
     private LinearLayout page(){
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BG);
@@ -105,52 +121,96 @@ public final class MainActivity extends Activity {
         ImageView mark=new ImageView(this);mark.setImageResource(getResources().getIdentifier("connect_icon","drawable",getPackageName()));mark.setScaleType(ImageView.ScaleType.FIT_CENTER);mark.setBackground(surface(BG,0,16));mark.setClipToOutline(true);card.addView(mark,new LinearLayout.LayoutParams(dp(60),dp(60)));
         LinearLayout identity=column();LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(0,-2,1);ip.leftMargin=dp(14);card.addView(identity,ip);
         text(identity,"EX.IGNOTO",10,ACCENT,true,Gravity.START,0).setLetterSpacing(.12f);
-        text(identity,"Demo profile",21,INK,true,Gravity.START,4);
-        text(identity,"Sample identity",13,MUTED,false,Gravity.START,3);
+        text(identity,profile,21,INK,true,Gravity.START,4);
+        text(identity,url,13,MUTED,false,Gravity.START,3).setTextIsSelectable(true);
+        button(p,"Edit profile & website",false,v->editProfile());
         space(p,22);status=text(p,"NFC  /  STANDBY",11,ACCENT,true,Gravity.CENTER,0);status.setLetterSpacing(.12f);
         orbit=new OrbitView();p.addView(orbit,new LinearLayout.LayoutParams(-1,dp(166)));orbit.setOnClickListener(v->toggleSharing(v));orbit.setFocusable(true);orbit.setContentDescription("Enable NFC sharing");
-        detail=text(p,"Activate to share the example link with a nearby device.",13,MUTED,false,Gravity.CENTER,0);
+        detail=text(p,"Activate to share the displayed website for 60 seconds.",13,MUTED,false,Gravity.CENTER,0);
         toggle=button(p,"Activate NFC",true,this::toggleSharing);
         space(p,20);text(p,"OTHER WAYS TO CONNECT",10,MUTED,true,Gravity.START,0).setLetterSpacing(.12f);
         pair(p,"Show QR",v->{stopSharing();showQr();},"Share link",v->shareLink());
         pair(p,"Copy link",v->copyLink(),"Open link",v->openPortfolio());
         button(p,"NFC settings",false,v->{stopSharing();try{startActivity(new Intent(Settings.ACTION_NFC_SETTINGS));}catch(RuntimeException e){startActivity(new Intent(Settings.ACTION_SETTINGS));}});
-        text(p,"EX NIHILO AD INFINITUM  /  V3.1 PREVIEW",10,MUTED,true,Gravity.CENTER,24).setLetterSpacing(.10f);
+        text(p,"BUILD. SHIP. EVOLVE.  /  PREVIEW 2",10,MUTED,true,Gravity.CENTER,24).setLetterSpacing(.10f);
         updateState();
+    }
+    private void editProfile(){
+        stopSharing();
+        LinearLayout form=column();form.setPadding(dp(22),dp(8),dp(22),dp(4));
+        text(form,"Display name",14,INK,true,Gravity.START,0);
+        EditText name=new EditText(this);name.setSingleLine(true);name.setText(profile);
+        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(48)});
+        form.addView(name);
+        text(form,"Website (HTTPS)",14,INK,true,Gravity.START,12);
+        EditText link=new EditText(this);link.setSingleLine(true);link.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
+        link.setText(url);form.addView(link);
+        text(form,"Use a website you own or have permission to share. Do not share private links, impersonate others or send deceptive content. Connect checks URL format only; it cannot verify website safety.",13,MUTED,false,Gravity.START,12);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Customize Connect").setView(form)
+            .setNegativeButton("Cancel",null).setNeutralButton("Reset demo",(d,w)->{
+                url=LinkPolicy.DEFAULT_URL;profile="My link";saveProfile();showHome();
+            }).setPositiveButton("Save",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            try{
+                String valid=LinkPolicy.validate(link.getText().toString());
+                String display=name.getText().toString().trim();
+                if(display.isEmpty())display="My link";
+                for(int i=0;i<display.length();i++)if(Character.isISOControl(display.charAt(i))
+                    ||Character.getType(display.charAt(i))==Character.FORMAT)
+                    throw new IllegalArgumentException("Display name contains unsupported control characters.");
+                url=valid;profile=display;saveProfile();dialog.dismiss();showHome();
+            }catch(IllegalArgumentException e){link.setError(e.getMessage());}
+        }));
+        dialog.show();
+    }
+    private void saveProfile(){
+        getPreferences(MODE_PRIVATE).edit().putString("url",url).putString("profile",profile).apply();
     }
     private void showQr(){
         stopSharing();qrPage=true;status=null;detail=null;toggle=null;orbit=null;
-        LinearLayout p=page();header(p,"Scan to connect","Scan the example link with a compatible QR reader.");space(p,24);
+        LinearLayout p=page();header(p,"Scan to connect","Scan the displayed website. Check the destination before opening.");space(p,24);
         LinearLayout card=column();card.setGravity(Gravity.CENTER_HORIZONTAL);card.setPadding(dp(18),dp(18),dp(18),dp(18));card.setBackground(surface(SURFACE,BORDER,24));p.addView(card,new LinearLayout.LayoutParams(-1,-2));
-        text(card,"EX.IGNOTO  /  IDENTITY",11,ACCENT,true,Gravity.CENTER,0).setLetterSpacing(.12f);space(card,16);
+        text(card,profile,16,INK,true,Gravity.CENTER,0).setLetterSpacing(.12f);space(card,16);
         ImageView code=new ImageView(this){
             @Override protected void onMeasure(int w,int h){int side=Math.min(MeasureSpec.getSize(w),dp(320));setMeasuredDimension(side,side);}
-        };code.setImageResource(getResources().getIdentifier(standardQr?"portfolio_qr":"portfolio_qr_v3","drawable",getPackageName()));code.setScaleType(ImageView.ScaleType.FIT_CENTER);code.setContentDescription("QR code for the example link");
-        code.setBackground(surface(standardQr?Color.WHITE:0xffece6f8,0,14));code.setClipToOutline(true);card.addView(code,new LinearLayout.LayoutParams(-1,-2));
-        text(card,Type4Tag.URL,13,MUTED,false,Gravity.CENTER,16);
-        space(p,12);button(p,standardQr?"Use themed QR":"Use standard QR",false,v->{standardQr=!standardQr;showQr();});
+        };try {
+            BitMatrix matrix=LinkQr.encode(url);
+            int side=matrix.getWidth(), scale=8, size=side*scale;
+            int[] pixels=new int[size*size];
+            for(int y=0;y<size;y++)for(int x=0;x<size;x++)
+                pixels[y*size+x]=matrix.get(x/scale,y/scale)?Color.BLACK:Color.WHITE;
+            Bitmap bmp=Bitmap.createBitmap(pixels,size,size,Bitmap.Config.ARGB_8888);
+            BitmapDrawable drawable=new BitmapDrawable(getResources(),bmp);
+            drawable.setFilterBitmap(false);
+            code.setImageDrawable(drawable);code.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            code.setContentDescription("QR code for "+url);
+            code.setBackgroundColor(Color.WHITE);
+            card.addView(code,new LinearLayout.LayoutParams(-1,-2));
+        }catch(Exception e){text(card,"QR generation failed. Copy or share the link instead.",14,MUTED,false,Gravity.CENTER,8);}
+        text(card,url,13,MUTED,false,Gravity.CENTER,16).setTextIsSelectable(true);
+        space(p,12);
         pair(p,"Copy link",v->copyLink(),"Share link",v->shareLink());
         button(p,"Back to Connect",true,v->showHome());
-        text(p,"EX NIHILO AD INFINITUM",10,MUTED,true,Gravity.CENTER,24).setLetterSpacing(.10f);
+        text(p,"BUILD. SHIP. EVOLVE.",10,MUTED,true,Gravity.CENTER,24).setLetterSpacing(.10f);
     }
     @Override public void onBackPressed(){if(qrPage)showHome();else super.onBackPressed();}
-    private void copyLink(){ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null){cm.setPrimaryClip(ClipData.newPlainText("EX.IGNOTO example link",Type4Tag.URL));Toast.makeText(this,"Link copied",Toast.LENGTH_SHORT).show();}}
-    private void shareLink(){stopSharing();Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,Type4Tag.URL);startActivity(Intent.createChooser(i,"Share EX.IGNOTO"));}
-    private void openPortfolio(){stopSharing();try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(Type4Tag.URL)));}catch(RuntimeException e){Toast.makeText(this,"No browser available",Toast.LENGTH_SHORT).show();}}
-    private void toggleSharing(View v){v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);if(ConnectService.sharing)stopSharing();else startSharing();}
+    private void copyLink(){ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null){cm.setPrimaryClip(ClipData.newPlainText("EX.IGNOTO website link",url));Toast.makeText(this,"Link copied",Toast.LENGTH_SHORT).show();}}
+    private void shareLink(){stopSharing();Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,url);startActivity(Intent.createChooser(i,"Share EX.IGNOTO"));}
+    private void openPortfolio(){stopSharing();try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(RuntimeException e){Toast.makeText(this,"No browser available",Toast.LENGTH_SHORT).show();}}
+    private void toggleSharing(View v){v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);if(ConnectService.isSharing())stopSharing();else new AlertDialog.Builder(this).setTitle("Share website over NFC?").setMessage(url+"\n\nOnly share links you have permission to share. The recipient should review the destination. Sharing stops after 60 seconds or when you leave this screen.").setNegativeButton("Cancel",null).setPositiveButton("Activate",(d,w)->startSharing()).show();}
     private void startSharing(){
         if(emulation==null||adapter==null||!adapter.isEnabled()){if(status!=null)status.setText("NFC  /  UNAVAILABLE");if(detail!=null)detail.setText("Enable NFC in settings or use QR sharing.");return;}
         try{preferred=emulation.setPreferredService(this,new ComponentName(this,ConnectService.class));}catch(RuntimeException ex){preferred=false;}
         if(!preferred){if(status!=null)status.setText("NFC  /  UNAVAILABLE");if(detail!=null)detail.setText("Could not activate NFC. Use QR or link sharing.");return;}
-        ConnectService.sharing=true;getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);updateState();
+        ConnectService.activate(url);handler.removeCallbacks(expire);handler.postDelayed(expire,60000L);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);updateState();
     }
     private void stopSharing(){
-        ConnectService.sharing=false;if(preferred&&emulation!=null){try{emulation.unsetPreferredService(this);}catch(RuntimeException ignored){}}
+        handler.removeCallbacks(expire);ConnectService.stop();if(preferred&&emulation!=null){try{emulation.unsetPreferredService(this);}catch(RuntimeException ignored){}}
         preferred=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);updateState();
     }
-    private void updateState(){boolean active=ConnectService.sharing;
+    private void updateState(){boolean active=ConnectService.isSharing();
         if(status!=null){status.setText(active?"NFC  /  ACTIVE":"NFC  /  STANDBY");status.setTextColor(active?ACTIVE:ACCENT);}
-        if(detail!=null)detail.setText(active?"Hold a compatible unlocked NFC phone nearby.":"Activate to share the example link with a nearby device.");
+        if(detail!=null)detail.setText(active?"Hold a compatible unlocked NFC phone nearby. Active for up to 60 seconds.":"Activate to share the displayed website for 60 seconds.");
         if(toggle!=null)toggle.setText(active?"Stop sharing":"Activate NFC");
         if(orbit!=null){orbit.setContentDescription(active?"Stop NFC sharing":"Enable NFC sharing");orbit.syncState();}
     }
@@ -172,7 +232,7 @@ public final class MainActivity extends Activity {
             return startLevel+((running?1f:0f)-startLevel)*t;
         }
         void syncState(){
-            boolean next=ConnectService.sharing;
+            boolean next=ConnectService.isSharing();
             if(next!=running){
                 long now=SystemClock.uptimeMillis();
                 startLevel=level(now);changedAt=now;running=next;
@@ -189,7 +249,7 @@ public final class MainActivity extends Activity {
         @Override protected void onDraw(Canvas c){
             super.onDraw(c);
             // Match actual HCE sharing state, including lifecycle shutdown.
-            if(running!=ConnectService.sharing)syncState();
+            if(running!=ConnectService.isSharing())syncState();
             long now=SystemClock.uptimeMillis();
             boolean motion=ValueAnimator.areAnimatorsEnabled();
             float energy=level(now);
