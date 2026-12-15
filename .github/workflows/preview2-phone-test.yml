@@ -1,7 +1,7 @@
-name: Preview 2.4 phone test APK
+name: Preview 2.5 phone test APK
 on:
   push:
-    branches: [preview-2.4-icons]
+    branches: [preview-2.5-refresh]
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,10 +42,10 @@ jobs:
           (cd "$work/notices" && jar xf "$jarfile" META-INF)
           find "$work/notices/META-INF" -maxdepth 1 -type f \( -iname 'NOTICE*' -o -iname 'LICENSE*' -o -iname 'COPYING*' \) -exec cp {} "$work/assets/" \;
           # Separate package and app label allow installation alongside Preview 1.
-          sed -e 's/package="io.exignoto.connect"/package="io.exignoto.connect.preview24"/' \
+          sed -e 's/package="io.exignoto.connect"/package="io.exignoto.connect.preview25"/' \
               -e 's/android:name="\.MainActivity"/android:name="io.exignoto.connect.MainActivity"/' \
               -e 's/android:name="\.ConnectService"/android:name="io.exignoto.connect.ConnectService"/' \
-              -e 's/android:label="@string\/app_name"/android:label="Connect P2.4 Test"/' \
+              -e 's/android:label="@string\/app_name"/android:label="Connect P2.5 Test"/' \
               AndroidManifest.xml > "$work/AndroidManifest.xml"
           "$bt/aapt2" compile --dir res -o "$work/resources.zip"
           "$bt/aapt2" link -I "$androidjar" --manifest "$work/AndroidManifest.xml" --min-sdk-version 30 --target-sdk-version 36 -A "$work/assets" -o "$work/base.apk" "$work/resources.zip"
@@ -59,14 +59,14 @@ jobs:
           jar uf "$work/base.apk" -C "$work/dex" classes.dex
           "$bt/zipalign" -f 4 "$work/base.apk" "$work/aligned.apk"
           keytool -genkeypair -keystore "$work/test.jks" -storetype JKS -storepass android -keypass android -alias connecttest -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=EXIGNOTO Disposable CI Test'
-          "$bt/apksigner" sign --ks "$work/test.jks" --ks-key-alias connecttest --ks-pass pass:android --key-pass pass:android --out "$work/out/EXIGNOTO-Connect-P2.4-Test.apk" "$work/aligned.apk"
-          "$bt/apksigner" verify --verbose "$work/out/EXIGNOTO-Connect-P2.4-Test.apk"
-          "$bt/aapt" dump badging "$work/out/EXIGNOTO-Connect-P2.4-Test.apk" > "$work/badging.txt"
+          "$bt/apksigner" sign --ks "$work/test.jks" --ks-key-alias connecttest --ks-pass pass:android --key-pass pass:android --out "$work/out/EXIGNOTO-Connect-P2.5-Test.apk" "$work/aligned.apk"
+          "$bt/apksigner" verify --verbose "$work/out/EXIGNOTO-Connect-P2.5-Test.apk"
+          "$bt/aapt" dump badging "$work/out/EXIGNOTO-Connect-P2.5-Test.apk" > "$work/badging.txt"
           sed -n '1p' "$work/badging.txt"
-          (cd "$work/out" && sha256sum EXIGNOTO-Connect-P2.4-Test.apk > SHA256SUMS.txt)
+          (cd "$work/out" && sha256sum EXIGNOTO-Connect-P2.5-Test.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: EXIGNOTO-Connect-P2.4-Test
+          name: EXIGNOTO-Connect-P2.5-Test
           path: ${{ runner.temp }}/connect-preview2/out/
           if-no-files-found: error
           retention-days: 7
