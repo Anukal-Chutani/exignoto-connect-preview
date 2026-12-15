@@ -1,0 +1,67 @@
+name: Preview 2 phone test APK
+on:
+  push:
+    branches: [preview-2-custom-links]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK components
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Compile, test and sign isolated candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/connect-preview2"
+          mkdir -p "$work"/{classes,tests,dex,assets,out}
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          androidjar="$ANDROID_HOME/platforms/android-36/android.jar"
+          jarfile="$work/core-3.5.3.jar"
+          curl --fail --silent --show-error --location --retry 3 "https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar" -o "$jarfile"
+          curl --fail --silent --show-error --location --retry 3 "https://www.apache.org/licenses/LICENSE-2.0.txt" -o "$work/assets/ZXing-LICENSE.txt"
+          printf '%s\n' 'ZXing Core 3.5.3, ZXing authors, Apache License 2.0; https://github.com/zxing/zxing' > "$work/assets/ZXing-attribution.txt"
+          mkdir "$work/notices"
+          (cd "$work/notices" && jar xf "$jarfile" META-INF)
+          find "$work/notices/META-INF" -maxdepth 1 -type f \( -iname 'NOTICE*' -o -iname 'LICENSE*' -o -iname 'COPYING*' \) -exec cp {} "$work/assets/" \;
+          # Separate package and app label allow installation alongside Preview 1.
+          sed -e 's/package="io.exignoto.connect"/package="io.exignoto.connect.preview2"/' \
+              -e 's/android:name="\.MainActivity"/android:name="io.exignoto.connect.MainActivity"/' \
+              -e 's/android:name="\.ConnectService"/android:name="io.exignoto.connect.ConnectService"/' \
+              -e 's/android:label="@string\/app_name"/android:label="Connect P2 Test"/' \
+              AndroidManifest.xml > "$work/AndroidManifest.xml"
+          "$bt/aapt2" compile --dir res -o "$work/resources.zip"
+          "$bt/aapt2" link -I "$androidjar" --manifest "$work/AndroidManifest.xml" --min-sdk-version 30 --target-sdk-version 36 -A "$work/assets" -o "$work/base.apk" "$work/resources.zip"
+          find src -name '*.java' > "$work/sources.txt"
+          javac --release 8 -classpath "$androidjar:$jarfile" -d "$work/classes" @"$work/sources.txt"
+          javac --release 8 -classpath "$work/classes:$jarfile" -d "$work/tests" tests/TagTest.java tests/LinkTest.java
+          java -cp "$work/tests:$work/classes:$jarfile" io.exignoto.connect.TagTest
+          java -cp "$work/tests:$work/classes:$jarfile" io.exignoto.connect.LinkTest
+          jar --create --file "$work/classes.jar" -C "$work/classes" .
+          "$bt/d8" --lib "$androidjar" --min-api 30 --output "$work/dex" "$work/classes.jar" "$jarfile"
+          jar uf "$work/base.apk" -C "$work/dex" classes.dex
+          "$bt/zipalign" -f 4 "$work/base.apk" "$work/aligned.apk"
+          keytool -genkeypair -keystore "$work/test.jks" -storetype JKS -storepass android -keypass android -alias connecttest -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=EXIGNOTO Disposable CI Test'
+          "$bt/apksigner" sign --ks "$work/test.jks" --ks-key-alias connecttest --ks-pass pass:android --key-pass pass:android --out "$work/out/EXIGNOTO-Connect-P2-Test.apk" "$work/aligned.apk"
+          "$bt/apksigner" verify --verbose "$work/out/EXIGNOTO-Connect-P2-Test.apk"
+          "$bt/aapt" dump badging "$work/out/EXIGNOTO-Connect-P2-Test.apk" | head -n 1
+          (cd "$work/out" && sha256sum EXIGNOTO-Connect-P2-Test.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EXIGNOTO-Connect-P2-Test
+          path: ${{ runner.temp }}/connect-preview2/out/
+          if-no-files-found: error
+          retention-days: 7
