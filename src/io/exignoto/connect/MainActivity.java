@@ -11,6 +11,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
 import android.widget.EditText;
+import android.widget.CheckBox;
 import com.google.zxing.common.BitMatrix;
 import android.animation.ValueAnimator;
 import android.content.ClipData;
@@ -208,6 +209,8 @@ public final class MainActivity extends Activity {
         EditText name=field(form,"DISPLAY NAME",profile,false);
         EditText link=field(form,"WEBSITE / HTTPS",url,true);
         text(form,"Share only links you are authorized to share. No impersonation or deceptive links. URL format is checked; website safety is not verified.",12,MUTED,false,Gravity.START,16);
+        CheckBox confirm=preferenceCheck(form,"Always confirm NFC sharing",
+            !url.equals(getPreferences(MODE_PRIVATE).getString(CONFIRMED_URL,"")));
         Dialog dialog=makeDialog(form);
         space(form,10);
         button(form,"Save profile",true,v->{
@@ -218,16 +221,33 @@ public final class MainActivity extends Activity {
                 for(int i=0;i<display.length();i++)if(Character.isISOControl(display.charAt(i))
                     ||Character.getType(display.charAt(i))==Character.FORMAT)
                     throw new IllegalArgumentException("Display name contains unsupported control characters.");
-                url=valid;profile=display;saveProfile();dialog.dismiss();showHome();
+                url=valid;profile=display;saveProfile();
+                if(confirm.isChecked())getPreferences(MODE_PRIVATE).edit().remove(CONFIRMED_URL).apply();
+                dialog.dismiss();showHome();
             }catch(IllegalArgumentException e){link.setError(e.getMessage());link.requestFocus();}
         });
         pair(form,"Cancel",v->dialog.dismiss(),"Reset demo",v->{
-            url=LinkPolicy.DEFAULT_URL;profile="My link";saveProfile();dialog.dismiss();showHome();
+            url=LinkPolicy.DEFAULT_URL;profile="My link";saveProfile();
+            getPreferences(MODE_PRIVATE).edit().remove(CONFIRMED_URL).apply();dialog.dismiss();showHome();
         });
         form.requestFocus();showDialog(dialog);
     }
+    private static final String CONFIRMED_URL="nfc_skip_confirmation_url";
     private void saveProfile(){
-        getPreferences(MODE_PRIVATE).edit().putString("url",url).putString("profile",profile).apply();
+        android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
+        android.content.SharedPreferences.Editor editor=prefs.edit().putString("url",url).putString("profile",profile);
+        if(!url.equals(prefs.getString("url",LinkPolicy.DEFAULT_URL)))editor.remove(CONFIRMED_URL);
+        editor.apply();
+    }
+    private CheckBox preferenceCheck(LinearLayout form,String label,boolean checked){
+        CheckBox check=new CheckBox(this);
+        check.setText(label);check.setTextSize(13);check.setTextColor(INK);
+        check.setButtonTintList(new ColorStateList(new int[][]{
+            new int[]{android.R.attr.state_checked},new int[]{}},new int[]{ACCENT,MUTED}));
+        check.setChecked(checked);check.setMinHeight(dp(48));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=dp(9);form.addView(check,lp);
+        return check;
     }
     private void showQr(){
         stopSharing();qrPage=true;status=null;detail=null;toggle=null;orbit=null;
@@ -298,15 +318,22 @@ public final class MainActivity extends Activity {
     private void toggleSharing(View v){
         v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         if(ConnectService.isSharing()){stopSharing();return;}
+        if(url.equals(getPreferences(MODE_PRIVATE).getString(CONFIRMED_URL,""))){startSharing();return;}
         LinearLayout form=column();
         dialogHeading(form,"NFC / READY","Share this website?","Review your destination before activating.");
         TextView destination=text(form,url,15,INK,true,Gravity.START,18);
         destination.setPadding(dp(14),dp(14),dp(14),dp(14));destination.setBackground(surface(BG,BORDER,12));
         text(form,"60-SECOND SESSION",11,ACTIVE,true,Gravity.START,16).setLetterSpacing(.10f);
         text(form,"Only share authorized links. The recipient should check the destination. NFC stops after 60 seconds or when you leave the app.",13,MUTED,false,Gravity.START,7);
+        CheckBox remember=preferenceCheck(form,"Don't ask again for this website",false);
+        text(form,"You can restore confirmation in your profile.",12,MUTED,false,Gravity.START,0);
         Dialog dialog=makeDialog(form);
         space(form,10);
-        button(form,"Activate NFC",true,x->{dialog.dismiss();startSharing();});
+        button(form,"Activate NFC",true,x->{
+            dialog.dismiss();startSharing();
+            if(remember.isChecked()&&ConnectService.isSharing())
+                getPreferences(MODE_PRIVATE).edit().putString(CONFIRMED_URL,url).apply();
+        });
         button(form,"Cancel",false,x->dialog.dismiss());
         showDialog(dialog);
     }
