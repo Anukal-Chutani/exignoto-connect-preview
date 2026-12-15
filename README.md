@@ -1,4 +1,8 @@
-# EX.IGNOTO Connect — Preview 2.3 (development candidate)
+# EX.IGNOTO Connect — Preview 2.4 (development candidate)
+
+## Website icons
+
+The profile card shows a themed globe by default. Enable Fetch website icon when saving in Edit profile to opt into a direct HTTPS favicon lookup. Supported same-origin raster icons and PNG-in-ICO files can be cached locally; SVG, redirects, cross-origin resources and unsupported icon formats fall back to the globe. A failed lookup does not prove that a website lacks a favicon. The notice can be hidden per website and restored in Privacy. Switching website origin clears the icon and hidden notice. The app requests Internet permission for this optional lookup; no third-party favicon proxy, account or analytics. Sharing still works offline. A favicon is not proof of website identity or safety. Physical lookup and UI testing are pending.
 
 ## Side navigation
 
@@ -12,14 +16,14 @@ Tappable profile card, remembered NFC confirmation for the exact saved URL, five
 
 ## Preview 2.1 UI
 
-Branded dark dialogs, rounded input fields, a shorter NFC confirmation, live countdown and an updated QR card. Save the standard QR as PNG through the Android system file picker; no broad storage permission is required. Cloud builds use the separate `io.exignoto.connect.preview23` package and a disposable test signing key, not the public release key. The previous Preview 1 and 2 test installs can remain installed. Each disposable-key rebuild is not upgrade-compatible with the previous build of the same test package.
+Branded dark dialogs, rounded input fields, a shorter NFC confirmation, live countdown and an updated QR card. Save the standard QR as PNG through the Android system file picker; no broad storage permission is required. Cloud builds use the separate `io.exignoto.connect.preview24` package and a disposable test signing key, not the public release key. The previous Preview 1 and 2 test installs can remain installed. Each disposable-key rebuild is not upgrade-compatible with the previous build of the same test package.
 
 ## Safety and privacy
 
 - Only HTTPS domain URLs with optional paths; maximum 240 ASCII characters. No IP literals, local-looking domains, credentials, ports, query strings, fragments or punycode labels.
 - No URL reputation verification, DNS lookup or ownership verification. A valid HTTPS URL can still be malicious. Do not use the app to impersonate, deceive or distribute harmful content; recipients should check destinations.
 - The complete destination is visible on the card and QR page. NFC requires explicit confirmation and expires after 60 seconds or when the app leaves the foreground.
-- Profiles remain in private local preferences. No accounts, analytics, Internet permission, payment emulation, writable NFC records or app-managed redirects.
+- Profiles remain in private local preferences. No accounts, analytics, payment emulation, writable NFC records or app-managed redirects. Internet permission is used for optional direct favicon lookup only.
 - QR creation uses ZXing Core 3.5.3 (Apache-2.0). This dependency is downloaded from Maven Central by the build script; upstream attribution and license are included in APK assets. No dependency is fetched at app runtime.
 
 ## Build and test
