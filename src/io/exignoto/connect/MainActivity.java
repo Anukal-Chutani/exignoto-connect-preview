@@ -90,6 +90,53 @@ public final class MainActivity extends Activity {
     private OrbitView orbit;
     private SiteMark siteMark;
     private Bitmap websiteIcon;
+    private android.widget.ProgressBar refreshIndicator;
+    private boolean iconRefreshing;
+    private void setIconRefreshing(boolean busy){
+        iconRefreshing=busy;
+        if(refreshIndicator!=null){refreshIndicator.setIndeterminate(true);refreshIndicator.setVisibility(busy&&!qrPage?View.VISIBLE:View.GONE);}
+    }
+    private void pullRefresh(){
+        if(qrPage||iconRefreshing)return;
+        if(!getPreferences(MODE_PRIVATE).getBoolean(ICON_ENABLED,false)){
+            Toast.makeText(this,"Enable website icon fetching in Edit profile to refresh.",Toast.LENGTH_SHORT).show();return;
+        }
+        refreshWebsiteIcon();
+    }
+    private final class RefreshScroll extends ScrollView {
+        private float startX,startY;
+        private boolean eligible,pulling;
+        RefreshScroll(){super(MainActivity.this);}
+        @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
+            int action=e.getActionMasked();
+            if(action==android.view.MotionEvent.ACTION_DOWN){
+                startX=e.getX();startY=e.getY();pulling=false;
+                eligible=!qrPage&&!iconRefreshing&&!canScrollVertically(-1);
+            } else if(action==android.view.MotionEvent.ACTION_POINTER_DOWN){
+                eligible=false;if(pulling){pulling=false;if(!iconRefreshing&&refreshIndicator!=null)refreshIndicator.setVisibility(View.GONE);return true;}
+            } else if(action==android.view.MotionEvent.ACTION_MOVE&&eligible){
+                float dy=e.getY()-startY,dx=Math.abs(e.getX()-startX);
+                int slop=android.view.ViewConfiguration.get(MainActivity.this).getScaledTouchSlop();
+                if(!pulling&&(dy < -slop||dx>Math.max(slop,dy)))eligible=false;
+                if(eligible&&!pulling&&dy>slop&&dy>dx&&!canScrollVertically(-1)){
+                    android.view.MotionEvent cancel=android.view.MotionEvent.obtain(e);
+                    cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();pulling=true;
+                }
+                if(pulling){
+                    if(refreshIndicator!=null){refreshIndicator.setIndeterminate(false);refreshIndicator.setProgress(Math.min(100,Math.max(0,Math.round(100*dy/dp(84)))));refreshIndicator.setVisibility(View.VISIBLE);}
+                    return true;
+                }
+            } else if(action==android.view.MotionEvent.ACTION_UP||action==android.view.MotionEvent.ACTION_CANCEL){
+                boolean wasPulling=pulling;pulling=false;eligible=false;
+                if(wasPulling){
+                    if(refreshIndicator!=null&&!iconRefreshing)refreshIndicator.setVisibility(View.GONE);
+                    if(action==android.view.MotionEvent.ACTION_UP&&e.getY()-startY>=dp(84))pullRefresh();
+                    return true;
+                }
+            }
+            return super.dispatchTouchEvent(e);
+        }
+    }
     private String iconOrigin="";
     private int iconGeneration=0;
     private final java.util.concurrent.ExecutorService iconWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -119,13 +166,14 @@ public final class MainActivity extends Activity {
     private void cancelIconLookup(){
         iconGeneration++;
         if(iconTask!=null){iconTask.cancel(true);iconTask=null;}
+        setIconRefreshing(false);
     }
     private void refreshWebsiteIcon(){
         cancelIconLookup();
         if(!getPreferences(MODE_PRIVATE).getBoolean(ICON_ENABLED,false))return;
         final int generation=iconGeneration;final String target=url,origin=currentOrigin();
         if(origin.isEmpty())return;
-        Toast.makeText(this,"Checking website icon…",Toast.LENGTH_SHORT).show();
+        setIconRefreshing(true);
         iconTask=iconWorker.submit(()->{
             Bitmap found=SiteIcon.find(target);
             String encoded="";
@@ -141,6 +189,7 @@ public final class MainActivity extends Activity {
                     ||!getPreferences(MODE_PRIVATE).getBoolean(ICON_ENABLED,false)){
                     if(found!=null)found.recycle();return;
                 }
+                iconTask=null;setIconRefreshing(false);
                 if(found!=null&&!png.isEmpty()&&png.length()<=120000){
                     websiteIcon=found;iconOrigin=origin;
                     getPreferences(MODE_PRIVATE).edit().putString(ICON_ORIGIN,origin).putString(ICON_DATA,png).apply();
@@ -153,7 +202,7 @@ public final class MainActivity extends Activity {
                         clearWebsiteIcon();
                         if(hasWindowFocus()&&!qrPage&&!origin.equals(getPreferences(MODE_PRIVATE).getString(ICON_NOTICE,"")))
                             showIconNotice(origin);
-                    }
+                    }else Toast.makeText(this,"Refresh failed; showing saved icon",Toast.LENGTH_SHORT).show();
                 }
             });
         });
@@ -161,7 +210,7 @@ public final class MainActivity extends Activity {
     private void showIconNotice(String origin){
         LinearLayout form=column();
         dialogHeading(form,"WEBSITE ICON","No usable website icon found","Connect will show a globe instead.");
-        text(form,"The site may not publish a supported favicon, or the connection may have failed. You can retry by saving your profile again.",13,MUTED,false,Gravity.START,12);
+        text(form,"The site may not publish a supported favicon, or the connection may have failed. Pull down on Home or save your profile again to retry.",13,MUTED,false,Gravity.START,12);
         text(form,"An icon does not verify a website's identity or safety.",12,MUTED,false,Gravity.START,10);
         CheckBox hide=preferenceCheck(form,"Don't show this notice again for this website",false);
         Dialog d=makeDialog(form);
@@ -180,10 +229,10 @@ public final class MainActivity extends Activity {
             super.onDraw(c);float cx=getWidth()/2f,cy=getHeight()/2f;
             float r=Math.min(cx,cy)*.66f;
             if(websiteIcon!=null&&currentOrigin().equals(iconOrigin)){
-                float scale=Math.min(2*r/websiteIcon.getWidth(),2*r/websiteIcon.getHeight());
+                float iconR=Math.min(cx,cy)*.82f;
+                float scale=Math.min(2*iconR/websiteIcon.getWidth(),2*iconR/websiteIcon.getHeight());
                 float w=websiteIcon.getWidth()*scale/2,h=websiteIcon.getHeight()*scale/2;
                 paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);
-                c.drawRoundRect(new RectF(cx-r-dp(3),cy-r-dp(3),cx+r+dp(3),cy+r+dp(3)),dp(8),dp(8),paint);
                 c.drawBitmap(websiteIcon,null,new RectF(cx-w,cy-h,cx+w,cy+h),paint);return;
             }
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.8f));paint.setColor(ACCENT);
@@ -219,7 +268,7 @@ public final class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out){out.putBoolean("qr",qrPage);out.putString("pendingQrUrl",pendingQrUrl);super.onSaveInstanceState(out);}
     private LinearLayout column(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);return v;}
     private LinearLayout page(){
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BG);
+        ScrollView scroll=qrPage?new ScrollView(this):new RefreshScroll();scroll.setFillViewport(true);scroll.setBackgroundColor(BG);
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout outer=column();outer.setGravity(Gravity.CENTER_HORIZONTAL);outer.setPadding(dp(22),dp(22),dp(22),dp(22));
         LinearLayout root=new LinearLayout(this){
@@ -230,7 +279,18 @@ public final class MainActivity extends Activity {
             android.graphics.Insets i=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             v.setPadding(i.left,i.top,i.right,i.bottom);return insets;
         });
-        setContentView(scroll);scroll.requestApplyInsets();return root;
+        android.widget.FrameLayout frame=new android.widget.FrameLayout(this);frame.addView(scroll,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        refreshIndicator=null;
+        if(!qrPage){
+            refreshIndicator=new android.widget.ProgressBar(this);refreshIndicator.setMax(100);
+            refreshIndicator.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));refreshIndicator.setProgressTintList(ColorStateList.valueOf(ACCENT));
+            refreshIndicator.setBackground(surface(SURFACE,BORDER,22));refreshIndicator.setPadding(dp(7),dp(7),dp(7),dp(7));
+            refreshIndicator.setContentDescription("Refreshing website icon");
+            android.widget.FrameLayout.LayoutParams rp=new android.widget.FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.CENTER_HORIZONTAL);rp.topMargin=dp(12);
+            frame.addView(refreshIndicator,rp);setIconRefreshing(iconRefreshing);
+            frame.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets i=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());rp.topMargin=i.top+dp(12);if(refreshIndicator!=null)refreshIndicator.setLayoutParams(rp);return insets;});
+        }
+        setContentView(frame);frame.requestApplyInsets();scroll.requestApplyInsets();return root;
     }
     private TextView label(String value,int size,int color,boolean bold,int gravity){
         TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);t.setGravity(gravity);
@@ -296,7 +356,7 @@ public final class MainActivity extends Activity {
         text(panel,"SUPPORT",10,ACCENT,true,Gravity.START,0).setLetterSpacing(.12f);
         menuItem(panel,drawer,"Help & about",()->showAbout());
         button(panel,"Close menu",false,v->drawer.dismiss());
-        text(panel,"PREVIEW 2.4 / BUILD. SHIP. EVOLVE.",10,MUTED,true,Gravity.START,22);
+        text(panel,"PREVIEW 2.5 / BUILD. SHIP. EVOLVE.",10,MUTED,true,Gravity.START,22);
         drawer.show();
         Window window=drawer.getWindow();
         if(window!=null){
@@ -357,7 +417,7 @@ public final class MainActivity extends Activity {
     }
     private void showAbout(){
         LinearLayout form=column();
-        dialogHeading(form,"EX.IGNOTO","Connect Preview 2.4","Engineering beyond the known.");
+        dialogHeading(form,"EX.IGNOTO","Connect Preview 2.5","Engineering beyond the known.");
         text(form,"Tap the profile card to edit your website. Use Activate NFC for a timed session, or Show QR for camera-based sharing. Check the destination before opening links.",14,INK,false,Gravity.START,14);
         text(form,"Offline sharing. Optional direct website icon lookup; no accounts or analytics. QR generation uses ZXing Core 3.5.3, Apache License 2.0. License and attribution are included in APK assets.",13,MUTED,false,Gravity.START,14);
         Dialog d=makeDialog(form);button(form,"Close",true,v->d.dismiss());showDialog(d);
@@ -387,7 +447,7 @@ public final class MainActivity extends Activity {
         pair(p,"Show QR",v->{stopSharing();showQr();},"Share link",v->shareLink());
         pair(p,"Copy link",v->copyLink(),"Open link",v->openPortfolio());
         button(p,"NFC settings",false,v->{stopSharing();try{startActivity(new Intent(Settings.ACTION_NFC_SETTINGS));}catch(RuntimeException e){startActivity(new Intent(Settings.ACTION_SETTINGS));}});
-        text(p,"BUILD. SHIP. EVOLVE.  /  PREVIEW 2.4",10,MUTED,true,Gravity.CENTER,24).setLetterSpacing(.10f);
+        text(p,"BUILD. SHIP. EVOLVE.  /  PREVIEW 2.5",10,MUTED,true,Gravity.CENTER,24).setLetterSpacing(.10f);
         updateState();
     }
     private Dialog makeDialog(LinearLayout form){
