@@ -1,3 +1,10 @@
+# Preview 2.3 — navigation candidate
+
+- Left-side navigation menu on Home and QR screens.
+- Direct appearance controls, privacy controls, device compatibility checks and help.
+- Existing Preview 2.2 features retained; opening the menu stops NFC sharing.
+- Multiple profiles and scanning tools remain planned.
+
 # Preview 2.2 — QA candidate
 
 - Tap the profile card to edit.
