@@ -88,6 +88,114 @@ public final class MainActivity extends Activity {
     private TextView status, detail;
     private Button toggle;
     private OrbitView orbit;
+    private SiteMark siteMark;
+    private Bitmap websiteIcon;
+    private String iconOrigin="";
+    private int iconGeneration=0;
+    private final java.util.concurrent.ExecutorService iconWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private java.util.concurrent.Future<?> iconTask;
+    private static final String ICON_ENABLED="website_icon_enabled",ICON_ORIGIN="website_icon_origin",
+        ICON_DATA="website_icon_png",ICON_NOTICE="website_icon_notice_origin";
+    private String currentOrigin(){
+        try{return SiteIcon.origin(url);}catch(Exception ignored){return "";}
+    }
+    private void readWebsiteIcon(){
+        websiteIcon=null;iconOrigin="";
+        android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
+        if(!prefs.getBoolean(ICON_ENABLED,false)||!currentOrigin().equals(prefs.getString(ICON_ORIGIN,"")))return;
+        try{
+            String stored=prefs.getString(ICON_DATA,"");
+            if(stored.length()>120000)return;
+            byte[] b=android.util.Base64.decode(stored,android.util.Base64.DEFAULT);
+            websiteIcon=android.graphics.BitmapFactory.decodeByteArray(b,0,b.length);
+            if(websiteIcon!=null)iconOrigin=currentOrigin();
+        }catch(Exception ignored){}
+    }
+    private void clearWebsiteIcon(){
+        websiteIcon=null;iconOrigin="";
+        getPreferences(MODE_PRIVATE).edit().remove(ICON_DATA).remove(ICON_ORIGIN).apply();
+        if(siteMark!=null)siteMark.invalidate();
+    }
+    private void cancelIconLookup(){
+        iconGeneration++;
+        if(iconTask!=null){iconTask.cancel(true);iconTask=null;}
+    }
+    private void refreshWebsiteIcon(){
+        cancelIconLookup();
+        if(!getPreferences(MODE_PRIVATE).getBoolean(ICON_ENABLED,false))return;
+        final int generation=iconGeneration;final String target=url,origin=currentOrigin();
+        if(origin.isEmpty())return;
+        Toast.makeText(this,"Checking website icon…",Toast.LENGTH_SHORT).show();
+        iconTask=iconWorker.submit(()->{
+            Bitmap found=SiteIcon.find(target);
+            String encoded="";
+            if(found!=null){
+                try(java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream()){
+                    if(found.compress(Bitmap.CompressFormat.PNG,100,bytes))
+                        encoded=android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP);
+                }catch(Exception ignored){}
+            }
+            final String png=encoded;
+            handler.post(()->{
+                if(isFinishing()||isDestroyed()||generation!=iconGeneration||!target.equals(url)
+                    ||!getPreferences(MODE_PRIVATE).getBoolean(ICON_ENABLED,false)){
+                    if(found!=null)found.recycle();return;
+                }
+                if(found!=null&&!png.isEmpty()&&png.length()<=120000){
+                    websiteIcon=found;iconOrigin=origin;
+                    getPreferences(MODE_PRIVATE).edit().putString(ICON_ORIGIN,origin).putString(ICON_DATA,png).apply();
+                    if(siteMark!=null)siteMark.invalidate();
+                    Toast.makeText(this,"Website icon updated",Toast.LENGTH_SHORT).show();
+                }else{
+                    if(found!=null)found.recycle();
+                    // Keep a valid cached icon if refresh failed; never substitute a different site's icon.
+                    if(websiteIcon==null||!origin.equals(iconOrigin)){
+                        clearWebsiteIcon();
+                        if(hasWindowFocus()&&!qrPage&&!origin.equals(getPreferences(MODE_PRIVATE).getString(ICON_NOTICE,"")))
+                            showIconNotice(origin);
+                    }
+                }
+            });
+        });
+    }
+    private void showIconNotice(String origin){
+        LinearLayout form=column();
+        dialogHeading(form,"WEBSITE ICON","No usable website icon found","Connect will show a globe instead.");
+        text(form,"The site may not publish a supported favicon, or the connection may have failed. You can retry by saving your profile again.",13,MUTED,false,Gravity.START,12);
+        text(form,"An icon does not verify a website's identity or safety.",12,MUTED,false,Gravity.START,10);
+        CheckBox hide=preferenceCheck(form,"Don't show this notice again for this website",false);
+        Dialog d=makeDialog(form);
+        button(form,"Got it",true,v->{
+            if(hide.isChecked()&&origin.equals(currentOrigin()))
+                getPreferences(MODE_PRIVATE).edit().putString(ICON_NOTICE,origin).apply();
+            d.dismiss();
+        });
+        showDialog(d);
+    }
+    private final class SiteMark extends View{
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+        SiteMark(){super(MainActivity.this);setBackground(surface(BG,BORDER,16));setClipToOutline(true);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        @Override protected void onDraw(Canvas c){
+            super.onDraw(c);float cx=getWidth()/2f,cy=getHeight()/2f;
+            float r=Math.min(cx,cy)*.66f;
+            if(websiteIcon!=null&&currentOrigin().equals(iconOrigin)){
+                float scale=Math.min(2*r/websiteIcon.getWidth(),2*r/websiteIcon.getHeight());
+                float w=websiteIcon.getWidth()*scale/2,h=websiteIcon.getHeight()*scale/2;
+                paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);
+                c.drawRoundRect(new RectF(cx-r-dp(3),cy-r-dp(3),cx+r+dp(3),cy+r+dp(3)),dp(8),dp(8),paint);
+                c.drawBitmap(websiteIcon,null,new RectF(cx-w,cy-h,cx+w,cy+h),paint);return;
+            }
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.8f));paint.setColor(ACCENT);
+            c.drawCircle(cx,cy,r,paint);c.drawOval(new RectF(cx-r*.48f,cy-r,cx+r*.48f,cy+r),paint);
+            c.drawLine(cx-r,cy,cx+r,cy,paint);
+            c.drawLine(cx-r*.85f,cy-r*.5f,cx+r*.85f,cy-r*.5f,paint);
+            c.drawLine(cx-r*.85f,cy+r*.5f,cx+r*.85f,cy+r*.5f,paint);
+        }
+    }
+    @Override protected void onDestroy(){
+        cancelIconLookup();iconWorker.shutdownNow();super.onDestroy();
+    }
     private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private GradientDrawable surface(int color,int stroke,int radius){
         GradientDrawable d=new GradientDrawable(); d.setColor(color);d.setCornerRadius(dp(radius));
@@ -104,6 +212,7 @@ public final class MainActivity extends Activity {
             try{emulation=CardEmulation.getInstance(adapter);}catch(RuntimeException ignored){}
         }
         applyTheme(getPreferences(MODE_PRIVATE).getInt("appearance",0));
+        readWebsiteIcon();
         if(state!=null)pendingQrUrl=state.getString("pendingQrUrl");
         if(state!=null&&state.getBoolean("qr"))showQr();else showHome();
     }
@@ -187,7 +296,7 @@ public final class MainActivity extends Activity {
         text(panel,"SUPPORT",10,ACCENT,true,Gravity.START,0).setLetterSpacing(.12f);
         menuItem(panel,drawer,"Help & about",()->showAbout());
         button(panel,"Close menu",false,v->drawer.dismiss());
-        text(panel,"PREVIEW 2.3 / BUILD. SHIP. EVOLVE.",10,MUTED,true,Gravity.START,22);
+        text(panel,"PREVIEW 2.4 / BUILD. SHIP. EVOLVE.",10,MUTED,true,Gravity.START,22);
         drawer.show();
         Window window=drawer.getWindow();
         if(window!=null){
@@ -217,7 +326,7 @@ public final class MainActivity extends Activity {
     }
     private void showPrivacy(){
         LinearLayout form=column();
-        dialogHeading(form,"PRIVACY","Sharing controls","Your link and preferences stay in local app storage.");
+        dialogHeading(form,"PRIVACY","Sharing controls","Preferences stay on this device. Optional icon lookup contacts your chosen website.");
         text(form,"NFC is manually activated, read-only and limited to 60 seconds. Leaving Connect stops the session. Always review the displayed website; URL syntax checks do not verify website safety.",14,INK,false,Gravity.START,14);
         boolean remembered=url.equals(getPreferences(MODE_PRIVATE).getString(CONFIRMED_URL,""));
         text(form,remembered?"Confirmation is currently remembered for this website.":"Confirmation is currently required.",13,ACCENT,true,Gravity.START,12);
@@ -225,6 +334,14 @@ public final class MainActivity extends Activity {
         button(form,"Restore NFC confirmation",true,v->{
             getPreferences(MODE_PRIVATE).edit().remove(CONFIRMED_URL).apply();d.dismiss();
             Toast.makeText(this,"NFC confirmation restored",Toast.LENGTH_SHORT).show();
+        });
+        button(form,"Restore website icon notices",false,v->{
+            getPreferences(MODE_PRIVATE).edit().remove(ICON_NOTICE).apply();d.dismiss();
+            Toast.makeText(this,"Website icon notices restored",Toast.LENGTH_SHORT).show();
+        });
+        button(form,"Disable icon lookup and clear cache",false,v->{
+            cancelIconLookup();getPreferences(MODE_PRIVATE).edit().remove(ICON_ENABLED).apply();clearWebsiteIcon();d.dismiss();
+            Toast.makeText(this,"Website icon lookup disabled",Toast.LENGTH_SHORT).show();
         });
         button(form,"Close",false,v->d.dismiss());showDialog(d);
     }
@@ -240,9 +357,9 @@ public final class MainActivity extends Activity {
     }
     private void showAbout(){
         LinearLayout form=column();
-        dialogHeading(form,"EX.IGNOTO","Connect Preview 2.3","Engineering beyond the known.");
+        dialogHeading(form,"EX.IGNOTO","Connect Preview 2.4","Engineering beyond the known.");
         text(form,"Tap the profile card to edit your website. Use Activate NFC for a timed session, or Show QR for camera-based sharing. Check the destination before opening links.",14,INK,false,Gravity.START,14);
-        text(form,"Offline-first. No accounts or analytics. QR generation uses ZXing Core 3.5.3, Apache License 2.0. License and attribution are included in APK assets.",13,MUTED,false,Gravity.START,14);
+        text(form,"Offline sharing. Optional direct website icon lookup; no accounts or analytics. QR generation uses ZXing Core 3.5.3, Apache License 2.0. License and attribution are included in APK assets.",13,MUTED,false,Gravity.START,14);
         Dialog d=makeDialog(form);button(form,"Close",true,v->d.dismiss());showDialog(d);
     }
     private void showHome(){
@@ -251,12 +368,12 @@ public final class MainActivity extends Activity {
         card.setFocusable(true);card.setOnClickListener(v->editProfile());
         card.setContentDescription("Edit profile. "+profile+". Website: "+url);
         p.addView(card,new LinearLayout.LayoutParams(-1,-2));
-        ImageView mark=new ImageView(this);mark.setImageResource(getResources().getIdentifier("connect_icon","drawable",getPackageName()));mark.setScaleType(ImageView.ScaleType.FIT_CENTER);mark.setBackground(surface(BG,0,16));mark.setClipToOutline(true);card.addView(mark,new LinearLayout.LayoutParams(dp(60),dp(60)));
+        siteMark=new SiteMark();card.addView(siteMark,new LinearLayout.LayoutParams(dp(60),dp(60)));
         LinearLayout identity=column();LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(0,-2,1);ip.leftMargin=dp(14);card.addView(identity,ip);
         LinearLayout cardHeading=new LinearLayout(this);
         cardHeading.setGravity(Gravity.CENTER_VERTICAL);
         identity.addView(cardHeading,new LinearLayout.LayoutParams(-1,-2));
-        TextView brand=label("EX.IGNOTO",10,ACCENT,true,Gravity.START);brand.setLetterSpacing(.12f);
+        TextView brand=label("YOUR WEBSITE",10,ACCENT,true,Gravity.START);brand.setLetterSpacing(.12f);
         cardHeading.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
         TextView edit=label("Edit",12,ACCENT,true,Gravity.END);
         cardHeading.addView(edit,new LinearLayout.LayoutParams(-2,-2));
@@ -270,7 +387,7 @@ public final class MainActivity extends Activity {
         pair(p,"Show QR",v->{stopSharing();showQr();},"Share link",v->shareLink());
         pair(p,"Copy link",v->copyLink(),"Open link",v->openPortfolio());
         button(p,"NFC settings",false,v->{stopSharing();try{startActivity(new Intent(Settings.ACTION_NFC_SETTINGS));}catch(RuntimeException e){startActivity(new Intent(Settings.ACTION_SETTINGS));}});
-        text(p,"BUILD. SHIP. EVOLVE.  /  PREVIEW 2.3",10,MUTED,true,Gravity.CENTER,24).setLetterSpacing(.10f);
+        text(p,"BUILD. SHIP. EVOLVE.  /  PREVIEW 2.4",10,MUTED,true,Gravity.CENTER,24).setLetterSpacing(.10f);
         updateState();
     }
     private Dialog makeDialog(LinearLayout form){
@@ -325,6 +442,9 @@ public final class MainActivity extends Activity {
         EditText name=field(form,"DISPLAY NAME",profile,false);
         EditText link=field(form,"WEBSITE / HTTPS",url,true);
         text(form,"Share only links you are authorized to share. No impersonation or deceptive links. URL format is checked; website safety is not verified.",12,MUTED,false,Gravity.START,16);
+        CheckBox fetchIcon=preferenceCheck(form,"Fetch website icon when saving",
+            getPreferences(MODE_PRIVATE).getBoolean(ICON_ENABLED,false));
+        text(form,"Optional: contacts the website directly over HTTPS to find its favicon. Cached locally; no third-party icon service.",12,MUTED,false,Gravity.START,2);
         Spinner appearance=themePicker(form);
         CheckBox confirm=preferenceCheck(form,"Always confirm NFC sharing",
             !url.equals(getPreferences(MODE_PRIVATE).getString(CONFIRMED_URL,"")));
@@ -338,15 +458,23 @@ public final class MainActivity extends Activity {
                 for(int i=0;i<display.length();i++)if(Character.isISOControl(display.charAt(i))
                     ||Character.getType(display.charAt(i))==Character.FORMAT)
                     throw new IllegalArgumentException("Display name contains unsupported control characters.");
+                String oldOrigin=currentOrigin();cancelIconLookup();
                 url=valid;profile=display;saveProfile();
+                if(!oldOrigin.equals(currentOrigin())){
+                    clearWebsiteIcon();getPreferences(MODE_PRIVATE).edit().remove(ICON_NOTICE).apply();
+                }
+                getPreferences(MODE_PRIVATE).edit().putBoolean(ICON_ENABLED,fetchIcon.isChecked()).apply();
+                if(!fetchIcon.isChecked())clearWebsiteIcon();
                 if(confirm.isChecked())getPreferences(MODE_PRIVATE).edit().remove(CONFIRMED_URL).apply();
                 int chosen=appearance.getSelectedItemPosition();
                 getPreferences(MODE_PRIVATE).edit().putInt("appearance",chosen).apply();
                 applyTheme(chosen);dialog.dismiss();showHome();
+                if(fetchIcon.isChecked())refreshWebsiteIcon();
             }catch(IllegalArgumentException e){link.setError(e.getMessage());link.requestFocus();}
         });
         pair(form,"Cancel",v->dialog.dismiss(),"Reset demo",v->{
-            url=LinkPolicy.DEFAULT_URL;profile="My link";saveProfile();
+            cancelIconLookup();url=LinkPolicy.DEFAULT_URL;profile="My link";saveProfile();
+            clearWebsiteIcon();getPreferences(MODE_PRIVATE).edit().remove(ICON_NOTICE).remove(ICON_ENABLED).apply();
             getPreferences(MODE_PRIVATE).edit().remove(CONFIRMED_URL).apply();dialog.dismiss();showHome();
         });
         form.requestFocus();showDialog(dialog);
