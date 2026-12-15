@@ -70,7 +70,7 @@ if ($PreviewRelease) {
     if (!(Test-Path $key)) {
         Run-Tool "$env:JAVA_HOME\bin\keytool.exe" @('-genkeypair','-keystore',$key,'-alias','connectpreview','-keyalg','RSA','-keysize','3072','-validity','10000','-dname','CN=EXIGNOTO Preview','-storetype','JKS')
     }
-    $apk = Join-Path $build 'EXIGNOTO-Connect-0.4.1-preview2.1.apk'
+    $apk = Join-Path $build 'EXIGNOTO-Connect-0.4.2-preview2.2.apk'
     Run-Tool "$bt\apksigner.bat" @('sign','--ks',$key,'--ks-key-alias','connectpreview','--out',$apk,$aligned)
     Run-Tool "$bt\apksigner.bat" @('verify','--verbose',$apk)
     Write-Host "Preview APK: $apk" -ForegroundColor Green
@@ -80,7 +80,7 @@ $key = Join-Path $PSScriptRoot 'connect-debug.jks'
 if (!(Test-Path $key)) {
     Run-Tool "$env:JAVA_HOME\bin\keytool.exe" @('-genkeypair','-keystore',$key,'-storepass','android','-keypass','android','-alias','connectdebug','-keyalg','RSA','-keysize','2048','-validity','3650','-dname','CN=EXIGNOTO Local Debug','-storetype','JKS')
 }
-$apk = Join-Path $build 'EXIGNOTO-Connect-preview2.1-debug.apk'
+$apk = Join-Path $build 'EXIGNOTO-Connect-preview2.2-debug.apk'
 Run-Tool "$bt\apksigner.bat" @('sign','--ks',$key,'--ks-key-alias','connectdebug','--ks-pass','pass:android','--key-pass','pass:android','--out',$apk,$aligned)
 Run-Tool "$bt\apksigner.bat" @('verify','--verbose',$apk)
 Write-Host "APK: $apk" -ForegroundColor Green
