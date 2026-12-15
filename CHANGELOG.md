@@ -1,3 +1,10 @@
+# Preview 2.1 — UI development candidate
+
+- EX.IGNOTO-styled profile and NFC confirmation dialogs.
+- Rounded fields, clearer safety copy and real session countdown.
+- Smaller branded QR card; preserved standard black-and-white QR and quiet zone.
+- Save QR as PNG via the system file picker.
+
 # Preview 2 — development candidate
 
 - Editable local display name and HTTPS website.
