@@ -1,3 +1,11 @@
+# Preview 2.4 — website icon candidate
+
+- Optional website favicon lookup on profile save.
+- Theme-colored globe fallback and local icon cache.
+- Dismissible per-site notice; restore notices and clear cache in Privacy.
+- Direct HTTPS, same-origin lookup, bounded requests and image decoding. Internet permission added for opt-in lookup.
+- Existing sharing and menu features retained. Physical testing pending.
+
 # Preview 2.3 — navigation candidate
 
 - Left-side navigation menu on Home and QR screens.
